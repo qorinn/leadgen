@@ -124,8 +124,18 @@ function SorbanallasSzekcio({ daily }: { daily: Daily }) {
         <CardTitle>Sorbanállás</CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
-        <Sor cimke="Sorban áll (kiment már a leads.csv-be)" ertek={daily.queued} />
+        <Sor cimke="Sorban áll, még nem ment ki" ertek={daily.queued} />
+        {daily.in_followup > 0 && (
+          <Sor cimke="Már kiment, follow-upra vár" ertek={daily.in_followup} />
+        )}
         <Sor cimke="Kész, még nincs exportálva" ertek={daily.ready} />
+        {daily.in_followup > 0 && (
+          <p className="text-xs text-muted-foreground">
+            A <code>leads.csv</code> ({daily.sender.leads_rows} sor) = sorban álló (
+            {daily.queued}) + follow-upra váró ({daily.in_followup}) — ez utóbbiaknak
+            bent kell maradniuk, különben elmaradna a következő levelük.
+          </p>
+        )}
         {napok !== null && (
           <div className="pt-2 text-sm">
             <p>

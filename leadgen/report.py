@@ -370,6 +370,13 @@ def daily_adat(statuses: dict[str, int] | None = None) -> dict:
 
     sorban = statuses.get("queued", 0)
     keszen = statuses.get("ready", 0)
+    # A "sent" -- mar KIMENT, de meg follow-upra var -- SZANDEKOSAN kulon
+    # mezo, nem csak a `queued`-be olvasztva: a `leads.csv` a ketto OSSZEGET
+    # tartalmazza (a folyamatban levo szekvenciaknak kell a follow-up miatt),
+    # es korabban ez a szam sehol nem latszott -- csak a `leads.csv sorai`
+    # ES a `sorban all` kulonbsegebol lehetett volna kitalalni. Merve
+    # (2026-09-04): ez zavaro volt ("miert 30 a fajl, ha csak 10 van sorban").
+    kovetesben = statuses.get("sent", 0)
     valaszolt = statuses.get("replied", 0)
     atnezendo = statuses.get("review", 0)
 
@@ -387,6 +394,7 @@ def daily_adat(statuses: dict[str, int] | None = None) -> dict:
         },
         "queued": sorban,
         "ready": keszen,
+        "in_followup": kovetesben,
         "replied": valaszolt,
         "review": atnezendo,
         "days_of_backlog": napok_keszlet,
@@ -417,8 +425,14 @@ def daily(statuses: dict[str, int] | None = None) -> int:
         print(f"  (varom itt: {config.SENDER_DIR})")
 
     print("\nSORBANALLAS")
-    print(f"  sorban all (kiment mar a leads.csv-be)   {adat['queued']}")
-    print(f"  kesz, meg nincs exportalva               {adat['ready']}")
+    print(f"  sorban all, meg nem ment ki               {adat['queued']}")
+    if adat["in_followup"]:
+        print(f"  mar kiment, follow-upra var              {adat['in_followup']}")
+    print(f"  kesz, meg nincs exportalva                {adat['ready']}")
+    if adat["in_followup"]:
+        print(f"\n  a leads.csv ({st['leads_rows']} sor) = sorban allo ({adat['queued']}) "
+              f"+ follow-upra varo ({adat['in_followup']}) -- ez utobbiaknak\n"
+              f"  KELL a fajlban maradniuk, kulonben elmaradna a kovetkezo levelük.")
 
     # A LENYEG: hany NAPRA eleg a jelenlegi sor. A keret nem a leadek szamatol
     # fugg (limits.daily_cap a kezbesitesi jelekbol emel), tehat tobb lead

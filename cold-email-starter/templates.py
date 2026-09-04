@@ -111,50 +111,39 @@ def _signature_informal() -> str:
     return _signature_lines("Üdv,")
 
 
-def _unsubscribe(lead: dict, magazo: bool = False) -> str:
-    """Kotelezo kilepesi lehetoseg. Ne rejtsd el, ne tedd korulmenyesse.
+def _unsubscribe(magazo: bool = False) -> str:
+    """Kotelezo tajekoztatas a tiltakozas jogarol. Ne rejtsd el, ne tedd
+    korulmenyesse -- de ne is hangozzon "leiratkozas-gombnak".
 
     Az EU-ban a hideg B2B megkereses jogalapja jellemzoen a jogos erdek
-    (GDPR 6(1)(f)), aminek FELTETELE a konnyu tiltakozas. Ez a mondat nem
-    opcionalis.
+    (GDPR 6(1)(f)). A GDPR 21. cikk (4) bekezdese ehhez KULON, ONALLO
+    kotelezettseget ir elo: "legkesobb az erintettel valo elso
+    kapcsolatfelvetel soran KIFEJEZETTEN fel kell hivni a figyelmet" a
+    tiltakozas jogara, "egyertelmuen es minden mas informaciotol
+    elkulonitve". Ez akkor is all, ha a cimzett amugy is irhatna valaszt --
+    a torveny nem azt kivanja, hogy a jog LETEZZEN, hanem hogy KIMONDVA
+    legyen. Ez a mondat tehat nem opcionalis, es nem is helyettesitheto a
+    csendes remenyseggel, hogy majd valaki magatol ir egy "stop"-ot.
 
-    KET VALTOZAT VAN, ES A FALLBACK NEM DISZ:
+    2026-09-04-i FELHASZNALOI DONTES: a korabbi kattinthato leiratkozo link
+    ("Ha nem szeretnél több levelet, itt tudsz leiratkozni: <URL>") tul
+    hivatalosnak, "leiratkozas-gombnak" hatott -- nem annak, mintha egy
+    ember irta volna kezzel. Mostantol EGYETLEN valtozat van, mindig
+    szoveges, url nelkul: a cimzett egy sima valasszal jelezheti, hogy nem
+    aktualis. Ez tovabbra is "kifejezett es elkulonitett" a 21(4) ertelmeben
+    -- csak nem link formajaban.
 
-    1. LINK (2026-08-21 ota ez az alap). Egy kattintas, semmit nem kell
-       begepelni, es a leiratkozas azonnal az adatbazisba kerul -- nem kell
-       megvarni, amig a guards legkozelebb beolvassa a postafiokot.
-
-    2. "Valaszolj, hogy stop" -- ha az `unsub_url` mezo URES. Ez akkor fordul
-       elo, ha a lead kezzel kerult a leads.csv-be, vagy ha az UNSUB_BASE_URL
-       nincs beallitva. Ilyenkor a level NEM marad kilepesi lehetoseg nelkul.
-       Egy hianyzo mezo miatt sosem mehet ki olyan level, amibol nem lehet
-       kiszallni -- ugyanaz az elv, mint a _greeting()-nel: inkabb gyengebb
-       megoldas, mint torott.
-
-    MIERT "stop" ES NEM "nem" a fallbackben: a guards.UNSUB_PATTERNS a valasz
-    szovegen illeszt. A puszta "nem" szo magyar szovegben szinte minden
-    valaszban elofordul, ezert egy erdeklodo valasz is veglegesen
-    leiratkozaskent kerulne suppressionbe. A "stop" egyertelmu es ritka.
-    (Integracios terv, 5. ellentmondas.)
+    A DETERMINISZTIKUS FELISMERES EZUTAN IS MUKODIK: a `guards.py`
+    UNSUB_PATTERNS mintái ("leiratkoz", "ne küldj", "stop" stb.) a
+    CIMZETT valaszan illeszkednek, nem a mi mondatunkon -- ez a valtoztatas
+    nem befolyasolja. Ami valtozik: a link hianyaban a felismeres a
+    postafiok-olvasasra (guards) es a 6. szakasz AI-osztalyozojara tamaszkodik,
+    nem az azonnali adatbazis-irasra, amit a token-alapu link adott volna.
     """
-    url = (lead.get("unsub_url") or "").strip()
-    # A magazo kampanyokban (dead_dev) a tegezo mondat kirivo lenne. A ket
-    # valtozat kulonben szo szerint ugyanaz.
+    # A magazo kampanyokban (dead_dev) a tegezo mondat kirivo lenne.
     if magazo:
-        if url:
-            return f"Ha nem szeretne több levelet, itt tud leiratkozni:\n{url}"
-        return "Ha nem szeretne több levelet, írja vissza, hogy „stop”, és többet nem írok."
-    if url:
-        # A LINK KULON SORBAN VAN, es ez nem tipografia.
-        # A torzs quoted-printable kodolassal megy (mailer.send), ami 76
-        # karakterenkent lagy sortorest tesz. Merve: egy mondat vegere fuzott
-        # URL a KOZEPEN torik el ("https://palad=" / "i-web.hu/..."). A
-        # szabvanykoveto kliensek ezt helyesen osszerakjak, de a linkszkennerek
-        # es a leegyszerusitett szoveg-megjelenitok gyakran csak az elso
-        # darabot linkelik -- a cimzett pedig egy torott linket lat.
-        # Onallo sorban a 70 karakteres URL bele fer a 76-os keretbe.
-        return f"Ha nem szeretnél több levelet, itt tudsz leiratkozni:\n{url}"
-    return "Ha nem szeretnél több levelet, írd vissza, hogy „stop”, és többet nem írok."
+        return "Amennyiben ez most nem aktuális, jelezzen vissza röviden, és nem keresem többet."
+    return "Ha ez most nem aktuális, röviden jelezzetek vissza, és nem keresek többet."
 
 
 # ─── Ugynoksegi partner kampany (8.1) ──────────────────────────────────────
@@ -177,10 +166,11 @@ Szoftverfejlesztő vagyok, és gyakran ügynökségek mögött dolgozom alválla
 
 Ezért csak rá szeretnék kérdezni, hogy van-e olyan fejlesztő partneretek, akit be tudtok vonni, ha egy ügyfélnek szoftverre is szüksége van, mint például weboldal vagy alkalmazás?
 
+{_unsubscribe()}
+
 {_signature_informal()}"""
     return {"subject": "Gyors kérdés a fejlesztésről", "body": body, "template": "cold"}
 
-# {_unsubscribe(lead)}
 
 def agency_follow_up_1(lead: dict) -> dict:
     """2. level, az eredeti utan FU1_DELAY_DAYS nappal.
@@ -188,20 +178,20 @@ def agency_follow_up_1(lead: dict) -> dict:
     ONALLO level: NE hivatkozz az elozore ("ahogy irtam"), mert a cimzett
     tobbnyire NEM latta (spam, szures). Ugy fogalmazz, mintha ez lenne az elso
     -- ezert van ujra bemutatkozas, nem "megint en vagyok" nyitas.
-    Uj szog: nem a partner LETE a kerdes, hanem a kapacitasa. A "nem X, hanem Y"
-    szembeallitas helyett szemelyes megfigyeleskent fogalmazva ("amit latok"),
-    mert a puszta ellentetpar tipikus copywriter-minta, nem elo beszed.
+    Uj szog: nem a partner LETE a kerdes, hanem a kapacitasa. Szemelyes
+    megfigyeleskent fogalmazva ("azt latom"), nem "nem X, hanem Y" ellentetpar
+    -- az utobbi tipikus copywriter-minta, nem elo beszed.
     """
     body = f"""{_greeting_informal(lead)}
 
-Fejlesztő vagyok, és gyakran találkozom ezzel a helyzettel ügynökségeknél: nem az a baj, hogy nincs fejlesztő partnerük, hanem hogy épp nem ér rá senki. Ilyenkor az ügyfél vagy vár, vagy máshova viszi a projektet.
+Szoftverfejlesztőként azt látom, hogy ügynökségeknél általában nem a fejlesztő partner hiánya a gond, hanem amikor jön egy projekt, a meglévő fejlsztő épp foglalt.
 
 Nálatok is előfordul ez?
 
-{_unsubscribe(lead)}
+{_unsubscribe()}
 
 {_signature_informal()}"""
-    return {"subject": "Amikor nincs szabad fejlesztő", "body": body, "template": "follow_up_1"}
+    return {"subject": "Gyors kérdés a fejlesztésről", "body": body, "template": "follow_up_1"}
 
 
 def agency_follow_up_2(lead: dict) -> dict:
@@ -213,19 +203,24 @@ def agency_follow_up_2(lead: dict) -> dict:
 
     Hasznos gondolat ellenszolgaltatas nelkul: valami, amit akkor is
     hasznalhat, ha sosem lesz belole kozos munka. Ez az, ami valaszt hoz.
+
+    Humanizalasi javitas (2026-09-04): a korabbi zaromondat ("azzal tobbet
+    nyertek, mint barmelyik technikai dontessel") altalanos tanulsagkent
+    hangzott -- pontosan az a fajta "es ez azt jelenti, hogy..." lezaras, ami
+    egy AI-irt szoveget lelepez. Cserelve egyszeru, konkret javaslatra.
     """
     body = f"""{_greeting_informal(lead)}
 
-Fejlesztőként ez a leggyakoribb tapasztalatom ügynökségi projekteknél: a munka szinte sosem technikai okból csúszik, hanem mert a tartalom — szövegek, képek, adatok — mindig később készül el, mint maga a felület.
+Fejlesztőként a legtöbb csúszást ügynökségi projekteknél nem is a kód okozza, hanem hogy a tartalom — szövegek, képek, adatok — mindig később készül el, mint maga a felület.
 
-Ha ezt előre jelzitek az ügyfeleknek, és kértek tőlük egy konkrét tartalomlistát határidővel már a projekt legelején, azzal többet nyertek, mint bármelyik technikai döntéssel.
+Egy dolog szokott ezen sokat segíteni: már a projekt elején kérni egy konkrét listát a hiányzó tartalmakról, határidővel.
 
 Ha valaha aktuális lesz egy fejlesztő partner, szóljatok nyugodtan.
 
-{_unsubscribe(lead)}
+{_unsubscribe()}
 
 {_signature_informal()}"""
-    return {"subject": "Egy tapasztalat ügynökségi projektekről", "body": body, "template": "follow_up_2"}
+    return {"subject": "Amikor nem a kód csúsztat", "body": body, "template": "follow_up_2"}
 
 
 # ─── Kampanyok ─────────────────────────────────────────────────────────────
@@ -266,9 +261,9 @@ def deadev_cold(lead: dict) -> dict:
 
 Weboldalakkal foglalkozom, és {_personalization(lead, "feltűnt, hogy a weboldalukat annak idején egy másik cég készítette, aki azóta már nem elérhető")}.
 
-Kihez fordulnak most, ha az oldalon valamit módosítani kell, vagy ha technikai probléma adódik?
+Kihez fordulnak most, ha valamit módosítani kell az oldalon, vagy elromlik valami?
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Ki tartja karban a weboldalukat?", "body": body,
@@ -277,14 +272,20 @@ Kihez fordulnak most, ha az oldalon valamit módosítani kell, vagy ha technikai
 
 def deadev_follow_up_1(lead: dict) -> dict:
     """2. level. ONALLO -- ne hivatkozz az elozore, a cimzett tobbnyire
-    NEM latta."""
+    NEM latta.
+
+    Humanizalasi javitas (2026-09-04): a korabbi "Nem surgetni szeretnem --
+    csak jelezni" egy tagado-fragmentumos nyitas volt, ami szo szerint
+    (mas-mas szoveggel) 3 masik sablonban is megjelent a fajlban -- ez
+    gepi ismetlodesi minta, nem tudatos stilus. Egyenes allitasra cserelve.
+    """
     body = f"""{_greeting(lead)}
 
-Weboldal-karbantartással és -fejlesztéssel foglalkozom, és néha megkeresek olyan cégeket, akiknek láthatóan nincs jelenleg fejlesztő partnerük.
+Weboldal-karbantartással és -fejlesztéssel foglalkozom, és időnként megkeresek cégeket, akiknek nincs jelenleg fejlesztő partnerük.
 
-Nem sürgetni szeretném — csak jelezni, hogy ha egyszer elakadnak valamiben az oldalon, van kihez fordulniuk.
+Ha egyszer elakadnak valamiben az oldalon, jó, ha van kihez fordulni.
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Weboldal karbantartás", "body": body,
@@ -293,17 +294,23 @@ Nem sürgetni szeretném — csak jelezni, hogy ha egyszer elakadnak valamiben a
 
 def deadev_follow_up_2(lead: dict) -> dict:
     """3. level. NEM igerunk "utoljara irok"-ot, ha megis irnank -- ez
-    valos ugyfelpanaszt eredmenyezett korabban."""
+    valos ugyfelpanaszt eredmenyezett korabban.
+
+    Humanizalasi javitas (2026-09-04): a "Utolso kerdes a temaban" nyitas
+    betuszerint 3 kulonbozo kampanyban ismetlodott -- lasd ops_pain_follow_up_2
+    es webshop_follow_up_2. Itt raviditve, a masik kettonel mas megfogalmazassal,
+    hogy ne egyetlen fordulat szoljon mindharom kampanybol.
+    """
     body = f"""{_greeting(lead)}
 
-Utolsó kérdés a témában: van most bárki, aki a weboldalukat kezeli?
+Egy utolsó kérdés: van most valaki, aki a weboldalukat kezeli?
 
-Ha van, akkor nyugodtan hagyják figyelmen kívül ezt a levelet. Ha nincs, szívesen ránézek egyszer, kötelezettség nélkül.
+Ha van, hagyják nyugodtan figyelmen kívül ezt a levelet. Ha nincs, szívesen ránézek egyszer.
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Weboldal karbantartás", "body": body,
+    return {"subject": "Van most fejlesztőjük?", "body": body,
             "template": "follow_up_2"}
 
 
@@ -335,9 +342,9 @@ Egyedi belső rendszereket fejlesztek kis- és középvállalatoknak.
 
 {_personalization(lead, "Önöknél is úgy tűnik, hogy sok a kézi adminisztráció a napi működésben.")}
 
-Csak egy kérdés: mennyi időt visz el naponta az, hogy ezek az adatok több helyen legyenek naprakészen?
+Nagyjából mennyi idő megy el naponta arra, hogy ezek az adatok több helyen is naprakészek maradjanak?
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Mennyi időt visz el az adminisztráció?", "body": body,
@@ -345,16 +352,22 @@ Csak egy kérdés: mennyi időt visz el naponta az, hogy ezek az adatok több he
 
 
 def ops_pain_follow_up_1(lead: dict) -> dict:
-    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot."""
+    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot.
+
+    Humanizalasi javitas (2026-09-04): "Nem egy nagy projektre gondolok."
+    tagado-fragmentumos kulon mondat volt -- ugyanaz a minta, mint a
+    deadev_follow_up_1 es webshop_follow_up_1 korabbi valtozataban. Egybefuzve
+    a kovetkezo mondattal, tagadas nelkul.
+    """
     body = f"""{_greeting(lead)}
 
 Belső rendszereket építek cégeknek: munkalap-kezelés, beosztás, ügyfélkövetés — azt, ami most Excelben van.
 
-Nem egy nagy projektre gondolok. A legtöbb helyen egyetlen folyamat kiváltása is heti több órát szabadít fel.
+Ez ritkán nagy projekt. A legtöbb helyen már egyetlen ilyen folyamat kiváltása is heti több órát felszabadít.
 
 Van most ilyen folyamat, ami többet visz el a kelleténél?
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Ami most Excelben van", "body": body,
@@ -367,9 +380,9 @@ def ops_pain_follow_up_2(lead: dict) -> dict:
 
 Utolsó kérdés a témában: ha egyetlen napi adminisztratív feladatot lehetne automatizálni Önöknél, melyik lenne az?
 
-Ha most nem aktuális, semmi gond — akkor is szívesen hallom a választ.
+Ha most nem aktuális, semmi gond — a válasz akkor is érdekel.
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Egyetlen folyamat", "body": body,
@@ -409,7 +422,7 @@ Ilyen forgalomnál a leggyakoribb, hogy az egyedi árazás vagy a rendszerek kö
 
 Önöknél ez okoz most fejfájást, vagy megoldották valahogy?
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Egyedi árazás és integráció", "body": body,
@@ -417,16 +430,22 @@ Ilyen forgalomnál a leggyakoribb, hogy az egyedi árazás vagy a rendszerek kö
 
 
 def webshop_follow_up_1(lead: dict) -> dict:
-    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot."""
+    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot.
+
+    Humanizalasi javitas (2026-09-04): "Nem platformcseret jelent." kulon
+    tagado-fragmentum volt -- ugyanaz az ismetlodo minta, mint a masik ket
+    kampany korabbi valtozataban. A reassurance most a kovetkezo mondatba
+    olvad, tagadas nelkul.
+    """
     body = f"""{_greeting(lead)}
 
 Webshopok mellé építek olyan kiegészítő rendszereket, amiket a platform maga nem tud: egyedi B2B árazás, készlet- és számlázó integráció, viszonteladói felület.
 
-Nem platformcserét jelent. A meglévő webshop marad, csak mellé kerül az, ami hiányzik.
+A meglévő webshop marad, csak mellé kerül, ami hiányzik belőle.
 
 Van most ilyen igény Önöknél?
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Ami a platformból hiányzik", "body": body,
@@ -434,14 +453,19 @@ Van most ilyen igény Önöknél?
 
 
 def webshop_follow_up_2(lead: dict) -> dict:
-    """3. level. NEM igerunk "utoljara irok"-ot."""
+    """3. level. NEM igerunk "utoljara irok"-ot.
+
+    Humanizalasi javitas (2026-09-04): a nyitas "Egy dolog meg"-re valtozott,
+    hogy ne az "Utolso kerdes a temaban" harmadik szo szerinti eloforduljon
+    -- lasd deadev_follow_up_2 es ops_pain_follow_up_2.
+    """
     body = f"""{_greeting(lead)}
 
-Utolsó kérdés a témában: van olyan folyamat a webshop körül, amit most kézzel oldanak meg, mert a platform nem tudja?
+Egy dolog még: van olyan folyamat a webshop körül, amit most kézzel oldanak meg, mert a platform nem tudja?
 
-Ha nincs, semmi gond — akkor jól működik, ami van.
+Ha nincs, akkor jól működik, ami van — ez is egy válasz.
 
-{_unsubscribe(lead, magazo=True)}
+{_unsubscribe(magazo=True)}
 
 {_signature()}"""
     return {"subject": "Amit kézzel oldanak meg", "body": body,

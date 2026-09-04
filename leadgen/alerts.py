@@ -7,7 +7,7 @@ logfajlba folyik, amit senki nem olvas. Ha a rendszer csendben elromlik
 (elfogy a lead, elutasitja a Google a kuldest, valaszol valaki es nem
 veszed eszre), a hallgatas megkulonboztethetetlen a jol mukodo rendszertol.
 
-HAROM RIASZTAS, MERT HAROM MODON TUD CSENDBEN ELROMLANI A RENDSZER:
+NEGY RIASZTAS, MERT NEGY MODON TUD CSENDBEN ELROMLANI A RENDSZER:
 
   deliverability          -- a kuldes minosege romlik (bounce vagy SMTP-reject).
                              A `deliverability.py` exit 1-et ad; azt vesszuk at.
@@ -18,6 +18,12 @@ HAROM RIASZTAS, MERT HAROM MODON TUD CSENDBEN ELROMLANI A RENDSZER:
                              Ez a legdragabb hiba az egesz rendszerben: a
                              tolcser teljes koltsege egy ilyen valaszert megy
                              el, es egy keso valasz annyit er, mint a semmi.
+  chain_step_failing      -- a napi lanc egyik lepese UJRA elszallt (2026-09-04).
+                             Merve: az `ingest` tobb egymast koveto napon
+                             bukott -- elobb Apify-timeout, majd egy Supabase-
+                             kapcsolat megszakadasa fel-inzertes kozben. Egyik
+                             sem allitotta meg a lancot (SZANDEKOSAN -- lasd
+                             schedule.py), de csak a naplofajlban latszott.
 
 ─────────────────────────────────────────────────────────────────────────────
 A KETSZINTU KIMENET, ES MIERT EZ A SORREND:
@@ -69,6 +75,13 @@ READY_HIANY_NAP = 3
 
 # Ennyi ora utan szamit egy erdeklodo valasz megvalaszolatlannak.
 VALASZ_HATARIDO_ORA = 24
+
+# Ennyi EGYMAST KOVETO sikertelen futas utan riasztunk egy lanc-lepesre.
+# A felhasznaloi dontes (2026-09-04) szo szerint ez volt: "ha sikertelen ...
+# es megszakad UJRA az ingest, akkor innentol jelezze" -- vagyis mar a
+# masodik egymast koveto hiba is riasztast er, nem varunk harmadikra (mint
+# a `no_ready_leads`-nel, ahol egy-ket nap kihagyas normalis -- itt nem az).
+STEP_HIBA_KUSZOB = 2
 
 
 @dataclass
@@ -219,13 +232,44 @@ def _ellenoriz_valaszok() -> list[Riasztas]:
     return out
 
 
+def _ellenoriz_lanc_lepeseket() -> list[Riasztas]:
+    """A napi lanc lepesei egymast koveto hibaira figyel (`step_health`).
+
+    MIERT KULON RIASZTAS A `no_ready_leads` MELLETT: az elakadhat lassan is
+    (a `ready` keszlet napokig fogy), de egy lanc-lepes UJRA es UJRA hibara
+    futasa AZONNALI jel -- pl. egy Supabase-kapcsolat rendszeresen megszakad,
+    vagy egy kulso szolgaltatas (Apify) tartosan elerhetetlen. Ezt nem eri
+    meg megvarni, amig a keszlet-hiany is latszik: addigra mar napok teltek
+    el eszrevetlenul.
+    """
+    rows = db.query(
+        "select step, consecutive_failures, last_fail_at "
+        "  from step_health where consecutive_failures >= %s",
+        (STEP_HIBA_KUSZOB,))
+    out = []
+    for r in rows:
+        out.append(Riasztas(
+            kulcs=f"chain_step_failing:{r['step']}",
+            tipus="chain_step_failing",
+            uzenet=(f"A(z) `{r['step']}` lepes {r['consecutive_failures']}x egymas "
+                    f"utan hibara futott (utoljara: {r['last_fail_at']}).\n"
+                    "  A napi lanc ettol meg lefut -- de ez a lepes nem termel "
+                    "adatot, amig a hiba fenn all.\n"
+                    "  Nezd meg: cold-email-starter/data/leadgen_daily.log"),
+            reszletek={"step": r["step"],
+                      "consecutive_failures": r["consecutive_failures"]},
+        ))
+    return out
+
+
 def osszes_ellenorzes(skip_deliverability: bool = False) -> list[Riasztas]:
-    """Mindharom ellenorzes. A sorrend a surgosseg sorrendje."""
+    """Mind a negy ellenorzes. A sorrend a surgosseg sorrendje."""
     talalatok: list[Riasztas] = []
     talalatok += _ellenoriz_valaszok()          # ember kell hozza, ma
     if not skip_deliverability:
         talalatok += _ellenoriz_deliverability()
     talalatok += _ellenoriz_ready_leadek()
+    talalatok += _ellenoriz_lanc_lepeseket()
     return talalatok
 
 

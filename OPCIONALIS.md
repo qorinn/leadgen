@@ -344,3 +344,24 @@ elolvasása, ahogy egy böngésző tenné.
 **amúgy is üres** — csak űrlap van rajta. Ha a 11-ből is ez jön ki, a
 böngésző-réteg nulla leadet hozna, cserébe a rendszer nehezebb és lassabb
 lenne.
+
+---
+
+### C3. Google keresési találatok mint lead-forrás — MEGTERVEZVE, még nem épül
+
+**A felvetés** (2026-09-04): a Google Maps-alapú `agency_partner` motor
+véges (60-300 cég Magyarországon); a Google keresési index gyakorlatilag
+korlátlan volument adna, ha egyszer a mennyiség ténylegesen szűk
+keresztmetszetté válik (napi 400-600 e-mailes cél esetén).
+
+**A teljes terv:** [TERV-GOOGLE-KERESES-FORRAS.md](TERV-GOOGLE-KERESES-FORRAS.md)
+— actor-választás (`apify/google-search-scraper`), architektúra
+(`leadgen/sources/serp.py`, a `maps.py` mintájára), a 2. oldali
+találatok és az elavultsági jel (a tech-ujjlenyomat **már megvan** a
+`pipeline.run_enrich()`-ben) összekötése, a sablon-szög összhangja a
+2026-09-03-i „alkalmazás, ne weboldal" döntéssel, és a nyitott kérdések
+(kulcsszó-lista, minősítési küszöbök).
+
+**Mikor éri meg:** amikor a lead-mennyiség ténylegesen korlátoz, nem a
+küldési keret vagy az emberi átnézési kapacitás. 2026-09-04-én még nem ez
+a helyzet.

@@ -101,31 +101,81 @@ def test_a_nyers_nem_minta_nincs_bent():
     assert r"\bnem\b" not in PATTERNS
 
 
-def test_a_sajat_leiratkozasi_hivoszavunk_illeszkedik():
-    """A templates.py FALLBACK aga azt keri, hogy irjak vissza: "stop".
+def test_a_kilepesi_mondat_MINDEN_sablonban_benne_van():
+    """MINDEN kimeno level tartalmazzon kilepesi lehetoseget.
 
-    2026-08-21 ota az alap ut a leiratkozo LINK, de a fallback mondat
-    megmaradt arra az esetre, ha egy leadhez nincs `unsub_url` (kezzel
-    felvett sor, vagy nincs beallitva az UNSUB_BASE_URL). Amig a sablon
-    ezt a szot keri, a mintanak illeszkednie KELL ra -- kulonben a sajat
-    utasitasunkra erkezo valaszt nem ismernenk fel.
-    """
-    templates_src = (REPO / "cold-email-starter" / "templates.py").read_text(encoding="utf-8")
-    assert "„stop" in templates_src, "a sablon mar nem a 'stop' szot keri"
-    assert _matches("stop")
+    Ez a GDPR 21. cikk (4) bekezdese: a tiltakozas jogara "legkesobb az
+    elso kapcsolatfelvetel soran KIFEJEZETTEN fel kell hivni a figyelmet".
+    Nem eleg, hogy a cimzett elmeletileg valaszolhatna -- ki kell mondani.
 
-
-def test_a_link_es_a_fallback_is_letezik_a_sablonban():
-    """A leiratkozas KET uton mehet, es MINDKETTONEK bent kell lennie.
-
-    Ha valaki kiveszi a fallback agat, egy `unsub_url` nelkuli lead ugy
-    kapna levelet, hogy NINCS BENNE kilepesi lehetoseg -- ez a GDPR 6(1)(f)
-    jogalap feltetelet sertene, es nemán tortenne.
+    A 2026-09-04-i valtoztatas UTAN a mondat mar nem link es nem kulcsszot
+    ker, de LETEZNIE KELL. Valos incidens ugyanezen a napon: egy szerkesztes
+    kozben a hivas a `return` utan, a fuggvenyen KIVULRE kerult -- az elo
+    `agency_cold` sablon igy TELJESEN kilepesi mondat nelkul maradt, es ez
+    semmilyen hibat nem dobott. Ezert szamoljuk a hivasokat, nem csak a
+    fuggveny letezeset nezzuk.
     """
     src = (REPO / "cold-email-starter" / "templates.py").read_text(encoding="utf-8")
-    assert "unsub_url" in src, "a sablon nem hasznalja a leiratkozo linket"
-    assert "itt tudsz leiratkozni" in src, "hianyzik a link-valtozat"
-    assert "„stop" in src, "hianyzik a fallback mondat"
+    tree = ast.parse(src)
+
+    # Minden sablon-fuggveny (ami dict-et ad vissza `template` kulccsal)
+    # torzsében szerepelnie kell egy `_unsubscribe(...)` hivasnak.
+    hianyzik = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+            continue
+        forras = ast.get_source_segment(src, node) or ""
+        if '"template":' not in forras:
+            continue                      # nem sablon-fuggveny
+        if "_unsubscribe(" not in forras:
+            hianyzik.append(node.name)
+
+    assert not hianyzik, (
+        "ezekbol a sablonokbol HIANYZIK a kilepesi mondat "
+        f"(GDPR 21(4)): {', '.join(hianyzik)}")
+
+
+def test_a_kilepesi_mondat_nem_ker_kulcsszot():
+    """2026-09-04-i FELHASZNALOI DONTES, es a kovetkezmenye kimondva.
+
+    A korabbi szoveg kattinthato linket adott, illetve azt kerte, hogy
+    irjak vissza: "stop". Az uj szoveg egyiket sem teszi -- szandekosan,
+    mert az emberibb hatasu.
+
+    AMIT EZ JELENT: a `guards.py` determinisztikus mintai (UNSUB_PATTERNS)
+    tovabbra is MUKODNEK, de mar nem a MI utasitasunkra erkezo valaszra --
+    csak arra, ha a cimzett magatol ir egyertelmu keresest ("leiratkozom",
+    "ne kuldjenek tobbet"). A besorolas sulypontja atkerult az
+    AI-osztalyozora (`leadgen/classify.py`). Ez tudatos csere: emberibb
+    szoveg, cserebe gyengebb determinisztikus reteg.
+    """
+    src = (REPO / "cold-email-starter" / "templates.py").read_text(encoding="utf-8")
+    fa = ast.parse(src)
+
+    # CSAK a valodi kod erdekel. A `_unsubscribe()` docstringje epp azt
+    # magyarazza el, MIERT nem hasznaljuk mar a linket -- arra nem szabad
+    # illeszteni, kulonben a sajat dokumentacionk buktatna el a tesztet.
+    # (Ugyanaz a minta, mint a tests/test_apify.py-ban.)
+    docstringek = {
+        id(cs.body[0].value)
+        for cs in ast.walk(fa)
+        if isinstance(cs, (ast.Module, ast.FunctionDef, ast.ClassDef))
+        and cs.body and isinstance(cs.body[0], ast.Expr)
+        and isinstance(cs.body[0].value, ast.Constant)
+        and isinstance(cs.body[0].value.value, str)
+    }
+    kod_szovegek = [
+        cs.value for cs in ast.walk(fa)
+        if isinstance(cs, ast.Constant) and isinstance(cs.value, str)
+        and id(cs) not in docstringek
+    ]
+    assert not any("itt tudsz leiratkozni" in s for s in kod_szovegek), \
+        "visszakerult a leiratkozo LINK a sablonba (2026-09-04-i dontes: nem kell)"
+
+    # A determinisztikus reteg maga viszont EL: az egyertelmu kereseket
+    # tovabbra is fel kell ismernie.
+    assert _matches("leiratkozom a listarol")
+    assert _matches("kerem ne kuldjon tobb levelet")
 
 
 # ─── Valasz-felismeres mas cimrol (2026-09-03) ─────────────────────────────

@@ -219,6 +219,7 @@ def napi_lanc(dry: bool = False, limit: int = 0, skip_ingest: bool = False) -> i
 
         _ki(f"\n{'=' * 68}\n[{i}/{len(sorozat)}] {lepes.nev} -- {lepes.magyarazat}\n{'=' * 68}")
         kod = _futtat(lepes.argv)
+        _step_health_frissit(lepes.nev, kod == 0)
 
         if kod == 0:
             eredmeny.futott.append(lepes.nev)
@@ -249,6 +250,47 @@ def napi_lanc(dry: bool = False, limit: int = 0, skip_ingest: bool = False) -> i
 
     _osszefoglalo(eredmeny)
     return 1 if eredmeny.hibas else 0
+
+
+def _step_health_frissit(nev: str, sikeres: bool) -> None:
+    """Egy lepes egeszsegenek nyilvantartasa (2026-09-04).
+
+    ELOZMENY: az `ingest` tobb egymast koveto napon elszallt (Apify-timeout,
+    majd egy Supabase-kapcsolat megszakadasa), es ez csak a naplofajlban
+    latszott -- amit senki nem olvas naponta. Ez a NEGYEDIK mod, ahogy a
+    rendszer csendben elromolhat, a `leadgen/alerts.py` fejleceben leirt
+    harom mellett: "a napi lanc egyik lepese ujra es ujra elszall".
+
+    Egy sikertelen DB-iras itt SOSEM allithatja meg a lancot -- ez csak
+    megfigyeles, nem vedelem. Ha a step_health tabla maga nem erheto el
+    (pl. epp az a Supabase-kapcsolat szakadt meg, amit figyelnenk), a hiba
+    csendben elnyelodik, es a lanc folytatodik.
+    """
+    try:
+        from . import db
+        with db.connect() as conn, conn.cursor() as cur:
+            if sikeres:
+                cur.execute(
+                    """
+                    insert into step_health (step, consecutive_failures, last_ok_at)
+                         values (%s, 0, now())
+                    on conflict (step) do update
+                            set consecutive_failures = 0, last_ok_at = now(),
+                                updated_at = now()
+                    """,
+                    (nev,))
+            else:
+                cur.execute(
+                    """
+                    insert into step_health (step, consecutive_failures, last_fail_at)
+                         values (%s, 1, now())
+                    on conflict (step) do update
+                            set consecutive_failures = step_health.consecutive_failures + 1,
+                                last_fail_at = now(), updated_at = now()
+                    """,
+                    (nev,))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _futtat(argv: list[str]) -> int:

@@ -906,6 +906,8 @@ export interface components {
             queued: number;
             /** Ready */
             ready: number;
+            /** In Followup */
+            in_followup: number;
             /** Replied */
             replied: number;
             /** Review */

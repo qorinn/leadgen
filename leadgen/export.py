@@ -98,7 +98,8 @@ SQL_INFLIGHT = f"""
 select {_COMMON_FIELDS},
        o.campaign                         as campaign,
        o.personalization                  as personalization,
-       o.status                           as outreach_status
+       o.status                           as outreach_status,
+       o.id                                as outreach_id
   from outreach o
   join companies c on c.id = o.company_id
   join contacts  ct on ct.id = o.contact_id
@@ -157,6 +158,7 @@ class ExportStats:
     skipped_validation: int = 0
     skipped_campaign: int = 0
     limited_out: int = 0
+    released_invalid: int = 0
     fake_domains: list[str] = field(default_factory=list)
     validation_notes: list[str] = field(default_factory=list)
     blocked_campaigns: set = field(default_factory=set)
@@ -258,18 +260,52 @@ def _write_csv(rows: list[dict[str, str]], path: Path) -> None:
     os.replace(tmp, path)
 
 
-def collect(limit: int = 0) -> tuple[list[dict[str, str]], ExportStats, list[dict]]:
+def collect(limit: int = 0) -> tuple[list[dict[str, str]], ExportStats, list[dict], list[Any]]:
     """Osszeszedi az exportalando sorokat. NEM ir sehova.
 
-    Visszaad: (csv sorok, statisztika, sorba allitando uj jeloltek).
+    Visszaad: (csv sorok, statisztika, sorba allitando uj jeloltek,
+    felszabaditando outreach-azonositok).
     """
     stats = ExportStats()
     dnc = _dnc_emails()
     out: list[dict[str, str]] = []
     _score: dict[str, float] = {}
+    to_release: list[Any] = []
 
     inflight = db.query(SQL_INFLIGHT)
     candidates = db.query(SQL_NEW)
+
+    # ═══ A VALIDACIO KAPUJA ═══════════════════════════════════════════════
+    # Itt fut, es nem korabban: csak azokra a cimekre koltunk, amelyek
+    # tenylegesen kikuldesre keszulnek. Egy `new` statuszu ceg cime meg
+    # sokszor valtozhat az enrichment soran.
+    #
+    # A `--dry` futasnal IS lefut. Ez szandekos: kulonben a szaraz futas mast
+    # mutatna, mint az eles, es pont az ellenorzo lepes hazudna. (`off` es
+    # `local_only` modban ez amugy sem kerul penzbe.)
+    #
+    # A `queued` (MEG KI NEM KULDOTT) inflight cimek IS ide tartoznak, nem
+    # csak az uj jeloltek -- lasd lent, miert.
+    queued_inflight = [r for r in inflight if r.get("outreach_status") == "queued"]
+    validalando = candidates + queued_inflight
+    if validalando:
+        vstats = validate.ensure_verified(
+            [r.get("email") for r in validalando], verbose=True)
+        if vstats.lekerdezve or vstats.cache_talalat or vstats.helyi_bukas:
+            stats.validation_notes.append(
+                f"validacio ({config.EMAIL_VALIDATION}): "
+                f"{vstats.lekerdezve} lekerdezes, {vstats.cache_talalat} cache, "
+                f"{vstats.helyi_bukas} helyi kizaras")
+        # A frissen irt eredmenyeket vissza kell olvasni: a fenti SQL a
+        # validacio ELOTTI allapotot hozta.
+        friss = {r["email"]: r for r in db.query(
+            "select email, verify_result, local_check from contacts where email = any(%s)",
+            ([(r.get("email") or "").strip().lower() for r in validalando],))}
+        for row in validalando:
+            hit = friss.get((row.get("email") or "").strip().lower())
+            if hit:
+                row["verify_result"] = hit["verify_result"]
+                row["local_check"] = hit["local_check"]
 
     for row in inflight:
         email = (row.get("email") or "").strip().lower()
@@ -281,36 +317,32 @@ def collect(limit: int = 0) -> tuple[list[dict[str, str]], ExportStats, list[dic
             stats.skipped_campaign += 1
             stats.blocked_campaigns.add(kampany or "(ures)")
             continue
+        # ═══ A VALIDACIO KAPUJA -- MEG KI NEM KULDOTT SOROKRA ══════════════
+        # Eles eset (2026-09-04): a `hello@airanking.pro` 2026-09-01-en allt
+        # sorba, MIELOTT az EMAIL_VALIDATION=full bekapcsolt volna. A regi
+        # kod a mar sorban allo cimeket SOSEM validalta ujra -- azok orokre
+        # "megorokoltek" a felvetel pillanataban ervenyes dontest, es a
+        # lead minden kovetkezo exportnal validacio nelkul kerult vissza a
+        # leads.csv-be, amig 09-03-an ki nem ment es visszapattant.
+        #
+        # A `sent` sorokhoz NEM NYULUNK: azokat mar kikuldtuk, ott a bounce-
+        # eszleles (guards.py) a helyes vedelmi retep, nem egy utolagos
+        # Reoon-hivas.
+        if (row.get("outreach_status") == "queued"
+                and config.EMAIL_VALIDATION == "full"):
+            mehet, indok = validate.kikuldheto(
+                row.get("verify_result"), row.get("signal_score"))
+            if not mehet:
+                stats.skipped_validation += 1
+                stats.released_invalid += 1
+                stats.validation_notes.append(
+                    f"  {email}: {indok} -- a mar sorban allo lead felszabadul")
+                if row.get("outreach_id"):
+                    to_release.append(row["outreach_id"])
+                continue
         out.append(_to_csv_row(row))
         _score[email] = float(row.get("signal_score") or 0)
         stats.inflight += 1
-
-    # ═══ A VALIDACIO KAPUJA ═══════════════════════════════════════════════
-    # Itt fut, es nem korabban: csak azokra a cimekre koltunk, amelyek
-    # tenylegesen kikuldesre keszulnek. Egy `new` statuszu ceg cime meg
-    # sokszor valtozhat az enrichment soran.
-    #
-    # A `--dry` futasnal IS lefut. Ez szandekos: kulonben a szaraz futas mast
-    # mutatna, mint az eles, es pont az ellenorzo lepes hazudna. (`off` es
-    # `local_only` modban ez amugy sem kerul penzbe.)
-    if candidates:
-        vstats = validate.ensure_verified(
-            [r.get("email") for r in candidates], verbose=True)
-        if vstats.lekerdezve or vstats.cache_talalat or vstats.helyi_bukas:
-            stats.validation_notes.append(
-                f"validacio ({config.EMAIL_VALIDATION}): "
-                f"{vstats.lekerdezve} lekerdezes, {vstats.cache_talalat} cache, "
-                f"{vstats.helyi_bukas} helyi kizaras")
-        # A frissen irt eredmenyeket vissza kell olvasni: a fenti SQL a
-        # validacio ELOTTI allapotot hozta.
-        friss = {r["email"]: r for r in db.query(
-            "select email, verify_result, local_check from contacts where email = any(%s)",
-            ([(r.get("email") or "").strip().lower() for r in candidates],))}
-        for row in candidates:
-            hit = friss.get((row.get("email") or "").strip().lower())
-            if hit:
-                row["verify_result"] = hit["verify_result"]
-                row["local_check"] = hit["local_check"]
 
     to_queue: list[dict] = []
     for row in candidates:
@@ -364,7 +396,7 @@ def collect(limit: int = 0) -> tuple[list[dict[str, str]], ExportStats, list[dic
         r["email"].split("@")[-1] for r in out
         if r["email"].endswith((".invalid", ".test", ".example"))
     })
-    return out, stats, to_queue
+    return out, stats, to_queue, to_release
 
 
 def _queue(to_queue: list[dict]) -> None:
@@ -395,6 +427,42 @@ def _queue(to_queue: list[dict]) -> None:
             )
 
 
+def _release(outreach_ids: list[Any]) -> None:
+    """Felszabaditja azt a ceget, akinek a MEG KI NEM KULDOTT sora most
+    bizonyult ervenytelen cimunek (lasd `collect()` validacios kapuja).
+
+    A `stopped` allapot (nem `suppressed`!) azert kell, mert ez a domain
+    lock reszleges indexe miatt letfontossagu: `outreach (company_id) WHERE
+    status IN ('queued','sent')`. Enelkul a ceg orokre "aktivnak" latszana,
+    es SOSEM kaphatna uj kontaktot -- pedig csak a KIVALASZTOTT cim bizonyult
+    rossznak, nem maga a ceg. A companies.status-t sem valtoztatjuk
+    `suppressed`-re: a ceg maradjon `ready`, hogy a kovetkezo enrichment
+    (`review --bounce-override` + `enrich --redo` mintajara) uj cimet
+    talalhasson neki.
+    """
+    if not outreach_ids:
+        return
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """
+            update outreach set status = 'stopped'
+             where id = any(%s) and status = 'queued'
+            returning company_id
+            """,
+            (outreach_ids,))
+        company_ids = [r["company_id"] for r in cur.fetchall()]
+        if company_ids:
+            # Vissza 'ready'-be, hogy a KOVETKEZO export ujra latni tudja a
+            # ceget. A `SQL_NEW` `_CONTACT_USABLE` szurese a mostani (mar
+            # `invalid`-nak jelolt) cimet automatikusan kihagyja -- ha van
+            # masik hasznalhato cim, azt valasztja; ha nincs, a ceg egyszeruen
+            # nem kerul elo, amig egy ujabb enrichment cimet nem talal neki.
+            cur.execute(
+                "update companies set status = 'ready' "
+                " where id = any(%s) and status = 'queued'",
+                (company_ids,))
+
+
 def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> ExportStats:
     # ═══ A FEEDBACK-IMPORT KOTELEZO ELSO LEPES ════════════════════════════
     # Ez a kuldo "guards hiba = nem kuldunk semmit" invariansanak a parja.
@@ -418,7 +486,7 @@ def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> Expor
                 "  vagy iratkozott le, addig nem adhatunk ki uj leadet."
             ) from exc
 
-    rows, stats, to_queue = collect(limit=limit)
+    rows, stats, to_queue, to_release = collect(limit=limit)
     target = config.SENDER_DATA / "leads.csv"
 
     if dry:
@@ -431,6 +499,7 @@ def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> Expor
     else:
         _write_csv(rows, target)
         _queue(to_queue)
+        _release(to_release)
 
     print(f"folyamatban levo : {stats.inflight}")
     print(f"uj, sorba allitva: {stats.new_queued}")
@@ -450,6 +519,8 @@ def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> Expor
         # HANGOSAN, es indoklassal: egy nema validacios kizaras pontosan
         # ugy nezne ki, mintha a lead sosem letezett volna.
         print(f"kihagyva (email-validacio): {stats.skipped_validation}")
+    if stats.released_invalid:
+        print(f"  ebbol MAR SORBAN ALLT, most felszabadult: {stats.released_invalid}")
     for note in stats.validation_notes:
         print(f"  {note}" if not note.startswith("  ") else note)
     if stats.limited_out:

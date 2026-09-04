@@ -343,3 +343,68 @@ def test_a_reject_nem_tesz_suppressionbe():
     for tiltott in ("suppression", "_suppress", "status = 'suppressed'"):
         assert tiltott not in torzs, \
             f"a reject-import nem tehet suppressionbe ({tiltott})"
+
+
+# ─── A lanc-lepes ismetlodo hibaja (2026-09-04) ────────────────────────────
+
+
+def test_egy_hiba_meg_nem_riaszt_de_ketto_igen():
+    """Az ELSO hiba az ingest-nel MAGATOL is helyrejohet (Apify-kimaradas,
+    pillanatnyi halozati zavar) -- errol nem kell riasztani, kulonben minden
+    egyszeri kimaradas felesleges zajt keltene.
+
+    ELES ESET (2026-08-29 -- 09-03): az `ingest` HAT egymast koveto napon
+    bukott, es ez csak a naplofajlban latszott, amit senki nem olvas
+    naponta. A `STEP_HIBA_KUSZOB=2` a felhasznaloi dontes szo szerinti
+    megfogalmazasat koveti: "ha ... megszakad UJRA, akkor innentol jelezze".
+    """
+    from leadgen import db
+
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("delete from step_health where step = 'teszt_egyszeri_hiba'")
+        cur.execute(
+            "insert into step_health (step, consecutive_failures, last_fail_at) "
+            "     values ('teszt_egyszeri_hiba', 1, now())")
+    try:
+        talalt = {r.reszletek.get("step") for r in alerts._ellenoriz_lanc_lepeseket()}
+        assert "teszt_egyszeri_hiba" not in talalt
+    finally:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("delete from step_health where step = 'teszt_egyszeri_hiba'")
+
+
+def test_ket_egymas_utani_hiba_mar_riaszt():
+    from leadgen import db
+
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("delete from step_health where step = 'teszt_ketszeri_hiba'")
+        cur.execute(
+            "insert into step_health (step, consecutive_failures, last_fail_at) "
+            "     values ('teszt_ketszeri_hiba', 2, now())")
+    try:
+        talalatok = {r.reszletek.get("step"): r for r in alerts._ellenoriz_lanc_lepeseket()}
+        assert "teszt_ketszeri_hiba" in talalatok
+        assert talalatok["teszt_ketszeri_hiba"].tipus == "chain_step_failing"
+    finally:
+        with db.connect() as conn, conn.cursor() as cur:
+            cur.execute("delete from step_health where step = 'teszt_ketszeri_hiba'")
+
+
+def test_a_step_health_frissites_soha_nem_dob():
+    """A `_step_health_frissit` MEGFIGYELES, nem vedelem -- ha maga a DB-iras
+    is elszall (pl. epp az a kapcsolat szakadt meg, amit figyelnenk), a lanc
+    nem allhat meg emiatt."""
+    from leadgen import schedule
+
+    class _RosszDb:
+        def connect(self):
+            raise RuntimeError("szimulalt kapcsolat-megszakadas")
+
+    import sys
+    eredeti = sys.modules.get("leadgen.db")
+    sys.modules["leadgen.db"] = _RosszDb()  # type: ignore[assignment]
+    try:
+        schedule._step_health_frissit("barmi", False)  # nem szabad dobnia
+    finally:
+        if eredeti is not None:
+            sys.modules["leadgen.db"] = eredeti
