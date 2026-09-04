@@ -8,6 +8,8 @@ from fastapi import APIRouter, HTTPException, Query
 
 from leadgen import report
 
+from .. import jobs
+
 from ..schemas import (CampaignResponse, DailyResponse, EconomicResponse,
                         FunnelResponse, GroundingResponse, SenderCsvResponse)
 
@@ -16,7 +18,15 @@ router = APIRouter()
 
 @router.get("/api/report/daily", response_model=DailyResponse)
 def report_daily() -> dict:
-    return report.daily_adat()
+    adat = report.daily_adat()
+    # A lanc lepesnevehez ITT rendelunk job-kulcsot, nem a `report.py`-ban:
+    # a job-katalogus a webui sajat kontraktusa, a `leadgen` nem ismerheti
+    # (a fuggoseg iranya forditott). A lepesnevek a `schedule.lepesek()`-bol
+    # jonnek, es tobbnyire egyeznek a katalogus kulcsaival -- ahol nem, ott
+    # `None` lesz, es a felulet nem ajanl ujrainditast.
+    for hiba in adat.get("lanc_hibak", []):
+        hiba["job_kulcs"] = jobs.LANC_LEPES_JOB_KULCS.get(hiba["step"])
+    return adat
 
 
 @router.get("/api/report/funnel", response_model=FunnelResponse)

@@ -215,3 +215,44 @@ def _var_amig_kesz(job, masodperc: float = 15.0) -> None:
     while job.fut and time.monotonic() < hatarido:
         time.sleep(0.05)
     assert not job.fut, "a futas nem ert veget idoben"
+
+
+# ─── A lanc-lepes -> job-kulcs leképezés (2026-09-04) ──────────────────────
+
+
+def test_minden_lanc_lepesnek_van_job_kulcsa_vagy_tudatosan_nincs():
+    """A felulet a hibas lanc-lepeshez "Ujrainditas" gombot ad -- ehhez
+    kell a job-kulcs.
+
+    A lepesnev es a katalogus-kulcs NEM mindig egyezik (`ingest` ->
+    `ingest-maps`, `dead-dev` -> `enrich-dead-dev`, `webshop` ->
+    `webshop-growth`). Ha egy uj lepes bekerul a lancba, es elfelejtjuk
+    felvenni a tablaba, a felulet CSENDBEN nem ajanlana ujrainditast --
+    a hianyzo gomb pedig megkulonboztethetetlen attol, mintha a lepest nem
+    is lehetne inditani.
+    """
+    from leadgen import schedule
+    from webui.api import jobs
+
+    # A `guards` a kuldo modulja: SZANDEKOSAN nincs a katalogusban.
+    tudatos_kivetel = {"guards"}
+
+    hianyzik = [
+        l.nev for l in schedule.lepesek()
+        if l.nev not in jobs.LANC_LEPES_JOB_KULCS and l.nev not in tudatos_kivetel
+    ]
+    assert not hianyzik, (
+        "ezek a lanc-lepesek hianyoznak a LANC_LEPES_JOB_KULCS tablabol "
+        f"(a feluleten nem lesz ujrainditas gomb): {hianyzik}")
+
+
+def test_a_leképezés_minden_erteke_letezo_katalogus_kulcs():
+    """Egy elgepelt kulcs 404-et adna az `/api/jobs/start`-on -- a gomb
+    latszana, de nem mukodne."""
+    from webui.api import jobs
+
+    ismeretlen = [
+        (lepes, kulcs) for lepes, kulcs in jobs.LANC_LEPES_JOB_KULCS.items()
+        if kulcs not in jobs._KULCS_SZERINT
+    ]
+    assert not ismeretlen, f"nem letezo katalogus-kulcsra mutat: {ismeretlen}"

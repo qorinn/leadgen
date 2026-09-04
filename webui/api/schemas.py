@@ -129,6 +129,23 @@ class SenderAllapot(BaseModel):
     error: str | None
 
 
+class LancLepesHiba(BaseModel):
+    """A napi lanc egy hibara futott lepese.
+
+    MAR AZ ELSO hiba utan megjelenik (a `chain_step_failing` riasztas csak a
+    masodik utan szol) -- a feluleten ugyanis egy kattintassal ujra lehet
+    inditani, tehat azonnal cselekvesse valthato.
+
+    A `job_kulcs` a `/api/jobs/start` kulcsa. `None`, ha a lepes nincs a
+    job-katalogusban (pl. `guards`) -- olyankor csak parancssorbol megy.
+    """
+    step: str
+    consecutive_failures: int
+    last_fail_at: dt.datetime | None
+    last_ok_at: dt.datetime | None
+    job_kulcs: str | None
+
+
 class DailyResponse(BaseModel):
     riasztasok: RiasztasBlokk
     sender: SenderAllapot
@@ -142,6 +159,7 @@ class DailyResponse(BaseModel):
     # None, ha a kuldo allapota nem olvashato -- nem 0. A ketto nem ugyanaz:
     # a 0 azt jelentene, hogy nincs sor, a None azt, hogy nem tudjuk.
     days_of_backlog: float | None
+    lanc_hibak: list[LancLepesHiba]
 
 
 # ─── /api/report/funnel ────────────────────────────────────────────────────

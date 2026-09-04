@@ -315,6 +315,37 @@ def funnel(statuses: dict[str, int] | None = None) -> int:
 
 # ─── A mai kep ─────────────────────────────────────────────────────────────
 
+def lanc_lepes_hibak() -> list[dict]:
+    """A napi lanc AZON lepesei, amik legutobb hibara futottak.
+
+    MIERT KULON A RIASZTASTOL: a riasztas (`chain_step_failing`) csak KET
+    egymast koveto hiba utan szol -- szandekosan, mert egy egyszeri
+    Apify-kimaradas magatol is helyrejohet, es a napi email ne legyen zajos.
+
+    A FELULETEN viszont MAR AZ ELSO hiba is szamit: onnan egy kattintassal
+    ujra lehet inditani a lepest, tehat a "ma ez kimaradt" informacio
+    azonnal cselekvesse valthato. (Felhasznaloi keres, 2026-09-04: "ha a
+    resolve_domains hibara fut a reggeli lancban, akkor a UI jelezze, hogy
+    kezzel utana is elindithassam".)
+
+    A `step` nev azonos a `schedule.lepesek()` lepesnevevel. Hogy ebbol
+    inditható-e job a feluletrol, azt a WEBUI dönti el a sajat
+    job-katalogusabol -- ez a modul nem ismerheti a webui-t (a fuggoseg
+    iranya forditott: a webui importalja a leadgen-t).
+    """
+    try:
+        return db.query("""
+            select step, consecutive_failures, last_fail_at, last_ok_at
+              from step_health
+             where consecutive_failures > 0
+             order by consecutive_failures desc, step
+        """)
+    except Exception:  # noqa: BLE001
+        # A tabla meg nem letezik (migracio nem futott) -- ez nem allithatja
+        # meg a napi riportot.
+        return []
+
+
 def riasztasok_adat() -> dict:
     """A fennallo riasztasok (`report --daily` a tetejen mutatja).
 
@@ -398,6 +429,9 @@ def daily_adat(statuses: dict[str, int] | None = None) -> dict:
         "replied": valaszolt,
         "review": atnezendo,
         "days_of_backlog": napok_keszlet,
+        # A napi lanc hibas lepesei. MAR AZ ELSO hiba utan itt van, mig a
+        # riasztas csak a masodik utan szol -- lasd `lanc_lepes_hibak()`.
+        "lanc_hibak": lanc_lepes_hibak(),
     }
 
 
@@ -446,6 +480,14 @@ def daily(statuses: dict[str, int] | None = None) -> int:
             print("   tehat egy nagy export nem gyorsit, csak varakozo sort epit)")
         elif napok < 1:
             print("  Fogy a sor. Uj cegek: ./leadgen.sh ingest maps --max-results 100")
+
+    if adat["lanc_hibak"]:
+        print("\nA NAPI LANC HIBAS LEPESEI")
+        for h in adat["lanc_hibak"]:
+            szor = f"{h['consecutive_failures']}x egymas utan"
+            print(f"  {h['step']:<18} {szor}")
+        print("  Ujrainditas kezzel:  ./leadgen.sh <lepes neve>")
+        print("  A naplo:  cold-email-starter/data/leadgen_daily.log")
 
     if adat["replied"] or adat["review"]:
         print("\nRAD VAR")

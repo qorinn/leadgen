@@ -31,6 +31,78 @@ function riasztasKora(elso: string | null | undefined): string {
   return napok > 0 ? `  (${napok} napja)` : "  (ma)";
 }
 
+/** A napi lánc hibára futott lépései — újraindító gombbal.
+ *
+ *  MIÉRT KÜLÖN A RIASZTÁSTÓL: a `chain_step_failing` riasztás csak KÉT
+ *  egymást követő hiba után szól (egy Apify-kimaradás magától is helyrejöhet,
+ *  és a napi email ne legyen zajos). Itt viszont MÁR AZ ELSŐ hiba számít,
+ *  mert egy kattintással orvosolható — a "ma ez kimaradt" információ
+ *  azonnal cselekvéssé váltható.
+ */
+function LancHibakSzekcio({
+  hibak,
+  onUjra,
+}: {
+  hibak: Daily["lanc_hibak"];
+  onUjra: () => void;
+}) {
+  const [indul, setIndul] = useState<string | null>(null);
+  const [hiba, setHiba] = useState<string | null>(null);
+
+  if (!hibak.length) return null;
+
+  async function ujraindit(jobKulcs: string) {
+    setIndul(jobKulcs);
+    setHiba(null);
+    try {
+      await api.jobStart(jobKulcs, {});
+      onUjra();
+    } catch (err) {
+      setHiba(err instanceof ApiError ? err.message : "Ismeretlen hiba");
+    } finally {
+      setIndul(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>A napi lánc hibás lépései</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
+        {hibak.map((h) => (
+          <div key={h.step} className="flex flex-wrap items-center gap-3">
+            <code className="font-medium">{h.step}</code>
+            <span className="text-muted-foreground">
+              {h.consecutive_failures}× egymás után
+            </span>
+            {h.job_kulcs ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={indul !== null}
+                onClick={() => ujraindit(h.job_kulcs as string)}
+              >
+                {indul === h.job_kulcs ? "Indítás…" : "Újraindítás"}
+              </Button>
+            ) : (
+              // A `guards` a küldő modulja, nincs a job-katalógusban.
+              <span className="text-xs text-muted-foreground">
+                csak parancssorból indítható
+              </span>
+            )}
+          </div>
+        ))}
+        {hiba && <p className="text-destructive">{hiba}</p>}
+        <p className="text-xs text-muted-foreground">
+          A lánc többi lépése ettől még lefutott. A részletes hibaüzenet a
+          naplóban van: <code>cold-email-starter/data/leadgen_daily.log</code>
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
 function RiasztasSav({ riasztasok }: { riasztasok: Daily["riasztasok"] }) {
   if (!riasztasok.ok) {
     return (
@@ -242,6 +314,7 @@ export default function Home() {
       {daily && (
         <div className="flex flex-col gap-4">
           <RiasztasSav riasztasok={daily.riasztasok} />
+          <LancHibakSzekcio hibak={daily.lanc_hibak} onUjra={betolt} />
           <div className="grid gap-4 md:grid-cols-2">
             <MaSzekcio sender={daily.sender} />
             <SorbanallasSzekcio daily={daily} />

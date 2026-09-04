@@ -914,6 +914,8 @@ export interface components {
             review: number;
             /** Days Of Backlog */
             days_of_backlog: number | null;
+            /** Lanc Hibak */
+            lanc_hibak: components["schemas"]["LancLepesHiba"][];
         };
         /** DbAllapot */
         DbAllapot: {
@@ -1268,6 +1270,29 @@ export interface components {
             count: number;
             /** Action */
             action: string;
+        };
+        /**
+         * LancLepesHiba
+         * @description A napi lanc egy hibara futott lepese.
+         *
+         *     MAR AZ ELSO hiba utan megjelenik (a `chain_step_failing` riasztas csak a
+         *     masodik utan szol) -- a feluleten ugyanis egy kattintassal ujra lehet
+         *     inditani, tehat azonnal cselekvesse valthato.
+         *
+         *     A `job_kulcs` a `/api/jobs/start` kulcsa. `None`, ha a lepes nincs a
+         *     job-katalogusban (pl. `guards`) -- olyankor csak parancssorbol megy.
+         */
+        LancLepesHiba: {
+            /** Step */
+            step: string;
+            /** Consecutive Failures */
+            consecutive_failures: number;
+            /** Last Fail At */
+            last_fail_at: string | null;
+            /** Last Ok At */
+            last_ok_at: string | null;
+            /** Job Kulcs */
+            job_kulcs: string | null;
         };
         /** LogResponse */
         LogResponse: {

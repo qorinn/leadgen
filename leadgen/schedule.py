@@ -123,6 +123,18 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
             "uj cegek a Google Mapsrol (FIZETOS, keret: 50 talalat)"))
 
     out += [
+        # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.10/nap.
+        #
+        # MIERT AZ ENRICH ELOTT: a feloldott ceg `new` allapotba kerul, amit az
+        # `enrich` dolgoz fel. Ha ez a lepes az enrich UTAN futna, a frissen
+        # feloldott cegek egy teljes napot varnanak a kovetkezo lancra --
+        # pedig ugyanabban a futasban vegig tudnanak menni.
+        #
+        # NEM `kotelezo`: egy Apify-kimaradas ne allitsa meg a lancot. Ha nincs
+        # feloldasra varo ceg, a parancs EGYETLEN Apify-hivas nelkul ter vissza,
+        # tehat nem kerul penzbe egy ures nap sem.
+        Lepes("resolve-domains", ["resolve-domains", "--limit", "20"],
+              "domain nelkul beragadt cegek feloldasa (FIZETOS, keret: 20 ceg)"),
         Lepes("enrich", ["enrich", "--limit", "50"],
               "weboldalak feldolgozasa (`new` -> `enriched`)"),
         # A `qualify` a `pipeline.run_qualify`-t hivja: kulcsszo-alapu,

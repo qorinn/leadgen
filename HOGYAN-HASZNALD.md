@@ -889,16 +889,27 @@ Reggel 7:30-kor sorban lefut:
 | Lépés | Mit csinál |
 |---|---|
 | 1. gyűjtés | új cégek a Google Mapsről *(ez pénzbe kerül, napi 50 találat a keret)* |
-| 2. feldolgozás | letölti és elolvassa a weboldalukat |
-| 3. minősítés | kulcsszó alapján eldönti: kész-e a lead, átnézésre vár-e, vagy versenytárs |
-| 4. fejlesztő-keresés | ki készítette az oldalt, él-e még |
-| 5. AI-értékelés | ki a jó lead, és mi legyen a levél első mondata |
-| 6. webshop-vizsgálat | dobozos platformon van-e a boltjuk |
-| 7. postafiók-olvasás | **válaszok, leiratkozások, visszapattanások behozása** |
-| 8. visszajelzés | mindez átvezetve az adatbázisba |
-| 9. válasz-besorolás | az AI elolvassa az új válaszokat |
-| 10. átadás | megírja a `leads.csv`-t a küldőnek |
-| 11. ellenőrzés | van-e baj, amiről szólni kell |
+| 2. domain-feloldás | **a weboldal nélkül beragadt cégeknek megkeresi a domainjét** *(pénzbe kerül, napi 20 cég a keret)* |
+| 3. feldolgozás | letölti és elolvassa a weboldalukat |
+| 4. minősítés | kulcsszó alapján eldönti: kész-e a lead, átnézésre vár-e, vagy versenytárs |
+| 5. fejlesztő-keresés | ki készítette az oldalt, él-e még |
+| 6. AI-értékelés | ki a jó lead, és mi legyen a levél első mondata |
+| 7. webshop-vizsgálat | dobozos platformon van-e a boltjuk |
+| 8. postafiók-olvasás | **válaszok, leiratkozások, visszapattanások behozása** |
+| 9. visszajelzés | mindez átvezetve az adatbázisba |
+| 10. válasz-besorolás | az AI elolvassa az új válaszokat |
+| 11. átadás | megírja a `leads.csv`-t a küldőnek |
+| 12. ellenőrzés | van-e baj, amiről szólni kell |
+
+> A 2. lépés (domain-feloldás) 2026-09-04 óta része a láncnak, és
+> **szándékosan a feldolgozás ELŐTT** van: a frissen feloldott cég így még
+> ugyanabban a futásban végigmehet. Ha utána lenne, egy teljes napot várna a
+> következő láncra. Ha nincs feloldásra váró cég, **egyetlen fizetős hívás
+> sem indul** — egy üres nap nem kerül pénzbe.
+
+> **Ha egy lépés hibára fut, az Irányítópulton látod** — és ott egy gombbal
+> újra is indíthatod. A lánc többi lépése attól még lefut: egy külső
+> szolgáltatás kimaradása nem eshet ki egy egész napot.
 
 > A 3. lépés (minősítés) 2026-08-31 óta része a láncnak — korábban csak
 > kézzel (`./leadgen.sh qualify`) lehetett elindítani, és enélkül a cégek

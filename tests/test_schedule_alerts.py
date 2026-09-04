@@ -390,21 +390,21 @@ def test_ket_egymas_utani_hiba_mar_riaszt():
             cur.execute("delete from step_health where step = 'teszt_ketszeri_hiba'")
 
 
-def test_a_step_health_frissites_soha_nem_dob():
+def test_a_step_health_frissites_soha_nem_dob(monkeypatch):
     """A `_step_health_frissit` MEGFIGYELES, nem vedelem -- ha maga a DB-iras
     is elszall (pl. epp az a kapcsolat szakadt meg, amit figyelnenk), a lanc
-    nem allhat meg emiatt."""
-    from leadgen import schedule
+    nem allhat meg emiatt.
 
-    class _RosszDb:
-        def connect(self):
-            raise RuntimeError("szimulalt kapcsolat-megszakadas")
+    A `db.connect`-et KOZVETLENUL cserejuk ki. Egy korabbi valtozat a
+    `sys.modules`-t irta at, de a fuggveny `from . import db`-t vegez a
+    torzseben, ami a MAR BETOLTOTT modult adja vissza -- a csere nem hatott,
+    es a teszt VALODI sort irt az ELES adatbazisba ("barmi" nevu lepessel,
+    ami utana megjelent a `report --daily` kimeneteben.)
+    """
+    from leadgen import db, schedule
 
-    import sys
-    eredeti = sys.modules.get("leadgen.db")
-    sys.modules["leadgen.db"] = _RosszDb()  # type: ignore[assignment]
-    try:
-        schedule._step_health_frissit("barmi", False)  # nem szabad dobnia
-    finally:
-        if eredeti is not None:
-            sys.modules["leadgen.db"] = eredeti
+    def robban(*a, **kw):
+        raise RuntimeError("szimulalt kapcsolat-megszakadas")
+
+    monkeypatch.setattr(db, "connect", robban)
+    schedule._step_health_frissit("teszt_soha_nem_letezo_lepes", False)  # nem dobhat

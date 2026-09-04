@@ -200,6 +200,33 @@ KATALOGUS: tuple[Parancs, ...] = (
 
 _KULCS_SZERINT = {p.kulcs: p for p in KATALOGUS}
 
+# A napi lanc LEPESNEVE -> a katalogus JOB-KULCSA.
+#
+# A ketto tobbnyire egyezik, de nem mindig: a lanc rovid nevet hasznal
+# (`ingest`, `dead-dev`, `webshop`), a katalogus viszont a teljes parancsot
+# azonositja (`ingest-maps`, `enrich-dead-dev`, `webshop-growth`), mert
+# ugyanabbol a csaladbol tobb parancs is inditkato.
+#
+# MIERT EXPLICIT TABLA, ES NEM NEV-EGYEZES: e nelkul a felulet CSENDBEN nem
+# ajanlana fel az ujrainditast pont azoknal a lepeseknel, ahol a nev elter --
+# koztuk az `ingest`-nel, ami a leggyakrabban bukik. A hianyzo gomb pedig
+# megkulonboztethetetlen attol, mintha a lepest nem is lehetne inditani.
+#
+# A `guards` SZANDEKOSAN nincs itt: az a kuldo modulja, es nincs a
+# katalogusban -- csak parancssorbol indithato.
+LANC_LEPES_JOB_KULCS = {
+    "ingest": "ingest-maps",
+    "resolve-domains": "resolve-domains",
+    "enrich": "enrich",
+    "qualify": "qualify",
+    "dead-dev": "enrich-dead-dev",
+    "score": "score",
+    "webshop": "webshop-growth",
+    "feedback": "feedback",
+    "classify-replies": "classify-replies",
+    "export": "export",
+}
+
 
 def _alap_ertekek(parancs: Parancs) -> dict[str, int]:
     """A parancs `--limit` / `--max-results` alapertelmezesei -- A CLI-BOL.
