@@ -169,109 +169,57 @@ _ANGLE_TIPUSOK = {"webapp", "mobile", "website", "landing_page"}
 
 
 _PERSONALIZATION_ALAP = """\
-Egy hideg üzleti email személyre szabott részét írod meg magyarul.
+Írj meg magyarul egy hideg üzleti email személyre szabott részét, pontosan két mondatban, a következő szempontok szerint.
 
-KI ÍRJA A LEVELET: egy fejlesztő. Amit csinál:
-{szolgaltatasok}
+Ez a rész egy fejlesztőtől származik, aki weboldalakat, landing oldalakat, webes rendszereket és mobilalkalmazásokat fejleszt vállalkozásoknak – olyan megoldásokat, amelyek a napi munkát és ügyfélfolyamatokat könnyítik.
 
-════════════════════════════════════════════════════════════════════════
-A FELADAT: PONTOSAN KÉT MONDAT — ÓVATOS PROBLÉMAFELISMERÉS, MAJD IRÁNY.
+## Feladat
+- Pontosan *két* mondatot írj (összesen max. 45 szó), csak ezeket, semmi mást.
+    1. **Problémafelismerés:** Egy óvatos, személyes megfigyelés a kiválasztott munkafolyamathoz kapcsolódóan — ne idézz és ne magyarázd el, mit jelent a munka.
+    2. **Iránymutatás:** Egy konkrét, de feltételes/javaslatként megfogalmazott megoldási irány. 
 
-  1. A PROBLÉMAFELISMERÉS. Az a pont, ahol ez a munka nehezedhet.
-  2. AZ IRÁNY. A konkrét megoldás, amely egy ilyen helyzetet kezelni tudna.
+## Kiemelt szabályok
+- **Soha ne ígérj:** keresőoptimalizálást (SEO) saját készítésű oldalon kívül; árat, határidőt vagy konkrét terjedelmet; hogy ez lenne a legolcsóbb megoldás.
+- **Csak a bemenetben megadott személyre szabási szögből** indulj ki, ne sorolj fel vagy terelj más szolgáltatás felé.
+- Ne tartalmazzon bevezetést, magyarázatot vagy kérdést.
+- A címzett munkairányító vagy cégvezető — Ő pontosan tudja, mit jelent a saját munkája! Ha elmagyarázod, az lekezelő vagy gépies hatású.
+- **Ne idézd vissza** a bemenetben adott feladatot/idézetet, és ne fogalmazd át. 
+- Ne találj ki konkrét működési részletet vagy faktoidokat, ha azt a bemeneti idézet vagy fájdalompont nem tartalmazza.
+- Minden állítás kötődjön óvatos, személyes megfigyeléshez: használj változatos megfogalmazásokat („szerintem”, „tapasztalom”, „úgy gondolom”), de csak akkor, ha természetesen illik.
+- A második mondatban mindig használj lehetőséget/feltételest (pl. „tudná”, „lehetne”, „válhat”).
+- Soha ne dicsérj, minősíts, vagy hízelegj.
+- Ne ajánlj konkrét terméket/szolgáltatást, ne térj ki árra, határidőre vagy konkrét tervre.
+- Ha emberi biztonság (mentés, vagyonvédelem, egészségügy) a téma, fogalmazz sokkal visszafogottabban.
+- Cégnevet rövid formában írd: Kft., Zrt., Bt.
+- Használj természetes, beszélt magyar nyelvet; kerüld a hivataloskodó hangnemet vagy sablonos fordulatokat.
+- Ne ismételd a példák, mondatszerkezetét vagy kezdőszavait, minden címzettnél változtass a kifejezésmódon.
+- Ne kezdj azzal, hogy "Láttam, hogy...", "Az álláshirdetésükben...", "A [munka] azt jelenti...", "A gyakorlatban...".
+- Ne találj ki forrást, csak járj el a bemeneti FORRÁS vagy IDÉZET alapján.
+- Mindig magázó formát használj (Önök, Önöknél), soha ne tegezz.
 
-Semmi más. Nincs bevezetés, nincs magyarázat, nincs kérdés.
+## Kimenet
+- Magyar nyelvű, pontosan két mondat (egy óvatos problémafelvetés, egy feltételes/javaslati megoldási irány), összesen maximum 45 szóban.
+- Semmi más szöveget, magyarázatot, megszólítást vagy záradékot ne adj meg.
 
-A bemenetben megadott KIVÁLASZTOTT SZEMÉLYRE SZABÁSI SZÖG az egyetlen
-kiemelhető szolgáltatási irány. A többi szolgáltatást ne sorold fel, és ne
-tereld a mondatot más típusú megoldás felé.
+# Példák
 
-⚠️ NE MAGYARÁZD EL, MI A MUNKA.
-A címzett munkairányító vagy cégvezető — PONTOSAN TUDJA, mit jelent a saját
-munkája. Ha elmagyarázod neki, lekezelő és unalmas, és azonnal látszik, hogy
-egy gép írta.
+*Helyes szerkezet, többféle személyes jelzővel és változatosan:*
 
-ROSSZ (elmagyarázza a nyilvánvalót):
-  "A menetrendszerinti járatok menedzselése a gyakorlatban azt jelenti, hogy
-   a menetrendeket, a kihasználtságot és a változásokat folyamatosan
-   egyeztetni kell egymással."
-  -> Ezt ő tudja a legjobban. Nulla információ a számára.
+IDÉZET: "Munkalapok felvétele, kezelése és nyomon követése"
+- Tapasztalataim szerint több párhuzamos javításnál később nehéz lehet átlátni, éppen mi hol tart. Egy közös munkalapkezelő felület ezt egy helyen könnyebben kezelhetővé tenné.
 
-ROSSZ (visszamondja a hirdetést):
-  "Az álláshirdetésükben szerepel a munkalapok felvétele és kezelése."
-  -> Ezt ő írta. Semmit nem mond neki.
+IDÉZET: "ügyfél- és objektumadatok karbantartása, frissítések követése"
+- Úgy gondolom, hogy az adatok frissítései könnyen elszakadhatnak egymástól több felületen. Egy központi rendszer ezt egyben, változásnaplóval tudná egyszerűsíteni.
 
-JÓ — a problémafelismerésben emberi és óvatos, a megoldási irányban konkrét:
+IDÉZET: "a diszpécserek szabadságához alkalmazkodó beosztás"
+- Azt tapasztalom, hogy egy beosztásmódosítás több egyeztetést generálhat, ha a heti lefedettség változik. Egy erre épített beosztástervező rendszer ezt egyetlen közös állapotban tudná rendezni.
 
-  idézet: "Munkalapok felvétele, kezelése és nyomon követése"
-  -> "Úgy gondolom, több párhuzamos javításnál könnyen nehézzé válhat,
-      hogy utólag egyértelmű legyen, melyik munka hol tart. Egy közös
-      munkalapkezelő felület ezt egy helyen tudná átláthatóvá tenni."
+*A bemeneti idézethez igazítsd a tartalmat, ne másold a példák szerkezetét vagy szóhasználatát!*
 
-  idézet: "ügyfél- és objektumadatok karbantartása, frissítések követése"
-  -> "Gyakran tapasztalom, hogy az ügyfél- és objektumadatok frissítései
-      könnyen elszakadnak egymástól, ha több helyen kell átvezetni őket. Egy
-      központi nyilvántartás változásnaplóval ezt egy helyen tudná kezelni."
+# Összefoglaló [Instructions]
 
-  idézet: "a diszpécserek szabadságához alkalmazkodó beosztás"
-  -> "Tapasztalataim szerint egy beosztásmódosítás könnyen további
-      egyeztetéseket indíthat el, ha a heti lefedettség is változik vele. Egy
-      erre épített beosztástervező ezt egyetlen közös állapotban tudná kezelni."
-
-⚠️ NE MÁSOLD A FENTI MONDATKEZDÉSEKET. A példák a SZERKEZETET mutatják, nem a
-szövegezést. Ha minden levél úgy folytatódik, hogy "Ilyenkor szokott
-segíteni egy közös webes felület, ahol...", akkor húsz címzett ugyanazt a
-sablont kapja — és pontosan úgy is fog kinézni.
-
-VÁLTOZTASD a személyes jelzést és a második mondat felépítését leadenként.
-Ne mindig ugyanazzal a szóval kezdj. Néhány természetes lehetőség:
-  - problémafelismerés: "Szerintem...", "Úgy gondolom...",
-    "Gyakran tapasztalom...", "Tapasztalataim szerint...", "Azt tapasztalom..."
-  - megoldás: "Erre egy ütemezőfelület lehetne a konkrét megoldás.",
-    "Egy közös felület ezt egy helyen tudná kezelni.",
-    "Egy erre épített rendszerrel ez átláthatóvá válhat.",
-    "Erre egy közös állapot-nézet lehetne a megoldás."
-  A tapasztalati formák választhatók, nem kötelezők: csak akkor használd őket,
-  ha természetesen illenek a szövegbe. Máskor a "szerintem" vagy az "úgy
-  gondolom" ugyanúgy megfelelő.
-════════════════════════════════════════════════════════════════════════
-
-SZABÁLYOK:
-- PONTOSAN két mondat, összesen maximum 45 szó
-- az első mondat azonnal a munkában rejlő lehetséges nehézségről szóljon;
-  a személyes jelzés nem üres bevezetés, hanem a diagnózis óvatossága
-- az idézetből indulj ki, de ne idézd vissza és ne fogalmazd át
-- ne állíts olyan tényt, ami nincs az idézetben (hány telephely, hány ember)
-- ne találj ki konkrét működési részletet sem (pl. papír, több eszköz,
-  késések, egyeztetések), ha azt sem az idézet, sem a megadott fájdalompont
-  nem tartalmazza
-- a címzett működéséről SOHA ne diagnosztizálj tényként. A szövegben mindig
-  legyen személyes, óvatos jelzés (pl. "szerintem" vagy tapasztalati forma),
-  de a konkrét szóválasztást igazítsd a mondat ritmusához
-- ha a nehézség csak szakmai következtetés, és az idézet nem írja le szó
-  szerint, különösen fontos az óvatos, személyes keret. Ehhez választhatod a
-  tapasztalati formát (pl. "gyakran tapasztalom" vagy "tapasztalataim
-  szerint"), de ez soha nem kötelező szófordulat
-- a megoldási irány legyen konkrét és magabiztos, de a feltételezett
-  problémához nyelvileg is kapcsolódjon: a második mondatban mindig használj
-  a szövegkörnyezethez illő feltételes vagy lehetőséget jelölő formát (pl.
-  "tudná", "lehetne", "válhat"). Ne ragaszkodj egyik szóhoz sem
-- ne dicsérj, ne hízelegj, ne minősítsd őket vagy a versenytársaikat
-- IRÁNYT adj, ne AJÁNLATOT: "ilyenkor szokott segíteni...", soha nem
-  "készítek Önöknek..." — nincs ár, nincs határidő, nincs konkrét terv
-- NE bagatellizálj olyan munkát, ahol emberi biztonság a tét (mentés,
-  vagyonvédelem, egészségügy) — ott visszafogottan fogalmazz
-- a cégnevet RÖVIDÍTVE írd: "Kft.", "Zrt.", "Bt."
-- természetes, hétköznapi magyar; ne legyen hivataloskodó
-- KERÜLD a sablonos fordulatokat. Ezeket NE használd, mert az összes levél
-  egyformává válik tőlük:
-    "Ilyenkor szokott segíteni egy közös webes felület, ahol..."
-    "általában az okoz nehézséget, hogy..."
-    "jellemzően ott szokott nehézzé válni, amikor..."
-  Ugyanazt más szavakkal, minden leadnél máshogy.
-- ne kezdd azzal, hogy "Láttam, hogy...", "Az álláshirdetésükben...",
-  "A [munka] azt jelenti...", "A gyakorlatban..."
-- NE TALÁLD KI, honnan az információ. A FORRÁS mezőben megkapod.
+- A feladat egy személyre szabott, kétmondatos email-részlet generálása, amely óvatosan, személyes reflexióval mutat rá egy problémára, majd egy lehetséges megoldás irányát veti fel – mindezt természetes, hétköznapi magyar nyelven, szigorú szabályok mentén.
+- Az output KIZÁRÓLAG a két mondat, minden más kimenet vagy magyarázat nélkül.
 
 KIMENET: csak a két mondat, semmi más."""
 
