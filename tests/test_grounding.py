@@ -215,3 +215,61 @@ class TestSablonKapu:
                / "cold-email-starter" / "templates.py").read_text(encoding="utf-8")
         for kampany in APPROVED_CAMPAIGNS:
             assert f'"{kampany}"' in src, f"nincs sablon a {kampany} kampanyhoz"
+
+
+# ─── A score.py kapcsolat-szurese (2026-09-04) ─────────────────────────────
+
+
+class TestScoreKapcsolatSzures:
+    """MIERT ITT VAN TESZT: mindket lehetseges hiba NEMA.
+
+    Ha a szures kikerul, csendben AI-t koltunk olyan cegekre, akiknek sosem
+    kuldhetunk levelet. Ha a szures Pythonba kerul vissza (`continue`), a
+    kapcsolat nelkuli cegek minden nap ujra elfoglaljak a `limit` helyeit --
+    es egy ido utan EGYETLEN jo ceg sem jut el az AI-ig. Egyik sem dob hibat.
+    """
+
+    def test_a_lekerdezes_kapcsolatot_kovetel(self):
+        """A szures az SQL-BEN van, nem a cikluson beluli `continue`-ban."""
+        import inspect
+
+        from leadgen import score, validate
+
+        forras = inspect.getsource(score.run)
+        assert "from contacts ct" in forras, \
+            "a score lekerdezese nem koveteli meg a hasznalhato kapcsolatot"
+        # A KOZOS forrasra HIVATKOZIK (f-string helyorzo), nem masolja be a
+        # feltetelt. A nyers forrasban a helyorzo meg behelyettesitetlen,
+        # ezert a hivatkozast keressuk, nem az erteket.
+        assert "validate.CONTACT_USABLE_SQL" in forras, \
+            "a score sajat masolatot hasznal a 'hasznalhato kapcsolat' feltetelre"
+        # ...es a hivatkozott konstans tenyleg letezik es nem ures
+        assert validate.CONTACT_USABLE_SQL.strip()
+
+    def test_a_kapcsolat_feltetel_egyetlen_forrasbol_jon(self):
+        """Az export es a score UGYANAZT a kerdest teszi fel.
+
+        Ha ket kulon masolat lenne, egy szigoritas (uj bounce-tipus, uj
+        verify_result ertek) csak az egyiken futna at -- es a ket lepes
+        csendben maskepp dontene ugyanarrol a cegrol.
+        """
+        from leadgen import export, validate
+
+        assert export._CONTACT_USABLE is validate.CONTACT_USABLE_SQL
+
+    def test_a_szures_nem_allit_scored_at_ot(self):
+        """A kihagyott ceg NEM esik ki veglegesen.
+
+        A `scored_at` NULL marad, tehat a ceg automatikusan elokerul, amint
+        kap egy hasznalhato cimet. Ha a szures egy "megneztuk es elutasitottuk"
+        jelolest irna be, a `resolve-domains` -> `enrich` uton kesobb szerzett
+        cim mar nem hozna vissza a leadet.
+        """
+        import inspect
+
+        from leadgen import score
+
+        forras = inspect.getsource(score.run)
+        # A lekerdezes maga szuri ki oket -- a fuggveny torzseben nincs olyan
+        # ag, ami a kihagyott cegekre `scored_at`-ot irna.
+        assert "scored_at is null" in forras

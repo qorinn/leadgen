@@ -52,11 +52,10 @@ _SUPPRESSED = """
 
 # Csak olyan cim mehet ki, amit a helyi szuro atengedett, a Reoon nem mondott
 # ervenytelennek, es meg nem pattant vissza veglegesen.
-_CONTACT_USABLE = """
-      ct.local_check is distinct from 'fail'
-  and coalesce(ct.verify_result, '') <> 'invalid'
-  and coalesce(ct.bounce_state, '') <> 'hard_bounce'
-"""
+# A "hasznalhato kapcsolat" definicioja a `validate.py`-ban lakik: ugyanezt a
+# kerdest a `score.py` is felteszi (erdemes-e AI-t kolteni erre a cegre), es
+# ket kulon masolat csendben elcsuszna egymastol.
+_CONTACT_USABLE = validate.CONTACT_USABLE_SQL
 
 _COMMON_FIELDS = """
   ct.email                                as email,

@@ -122,6 +122,23 @@ def tier_of(signal_score) -> str:
     return "C"
 
 
+# ─── "Van egyaltalan kire kuldeni?" -- EGY FORRAS ──────────────────────────
+#
+# SQL-toredek, mert harom kulonbozo lekerdezesben kell UGYANAZ a feltetel:
+#   export.py  -- kiadhato-e a lead a leads.csv-be
+#   score.py   -- erdemes-e egyaltalan AI-t kolteni ra
+#   (barmi kesobbi, ami "hasznalhato kapcsolat"-ot kerdez)
+#
+# Ha ezt barmelyik hely kulon irna le, ket helyen dolne el ugyanaz a kerdes,
+# es egy szigoritas (pl. uj bounce-tipus) csak az egyiken futna at. A `ct`
+# alias kotott: a hivo lekerdezes ezzel hivatkozzon a `contacts` sorra.
+CONTACT_USABLE_SQL = """
+      ct.local_check is distinct from 'fail'
+  and coalesce(ct.verify_result, '') <> 'invalid'
+  and coalesce(ct.bounce_state, '') <> 'hard_bounce'
+"""
+
+
 def kikuldheto(verify_result: str | None, signal_score) -> tuple[bool, str]:
     """Mehet-e level erre a cimre? (mehet, indok)."""
     eredmeny = (verify_result or "").strip() or "unknown"

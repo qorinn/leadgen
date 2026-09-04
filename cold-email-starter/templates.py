@@ -259,14 +259,14 @@ def deadev_cold(lead: dict) -> dict:
     elgondolkodjon, ne vedekezzen."""
     body = f"""{_greeting(lead)}
 
-Weboldalakkal foglalkozom, és {_personalization(lead, "feltűnt, hogy a weboldalukat annak idején egy másik cég készítette, aki azóta már nem elérhető")}.
+Szoftver és webfejlesztő vagyok, és {_personalization(lead, "feltűnt, hogy a weboldalukat annak idején egy másik cég készítette, aki azóta már nem elérhető")}.
 
 Kihez fordulnak most, ha valamit módosítani kell az oldalon, vagy elromlik valami?
 
 {_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Ki tartja karban a weboldalukat?", "body": body,
+    return {"subject": "Weboldal karbantartása", "body": body,
             "template": "cold"}
 
 

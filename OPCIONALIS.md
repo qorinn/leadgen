@@ -205,7 +205,29 @@ külön példány olcsóbb megoldás.
 A terv 13. fázisa, opcionálisként. Napi 20-40 lead kézzel is átnézhető a
 `review` paranccsal. Akkor éri meg, ha a napi átnézés 15 percnél többet visz.
 
-### B4. `score.py` kontakt- ÉS domain-ellenőrzés az AI-hívás elé, + a `resolve-domains` versenyhelyzete  `~30 perc`
+### B4. ~~`score.py` kontakt-ellenőrzés az AI-hívás elé~~ — ✅ **KÉSZ (2026-09-04)**
+
+**Amit megvalósítottunk:** a `score.run()` lekérdezése mostantól megköveteli,
+hogy a cégnek legyen használható kapcsolata. A szűrés **az SQL-ben** van, nem
+a cikluson belüli `continue`-ban — ez nem stílus-kérdés: Python-oldali
+kihagyásnál a `scored_at` `NULL` maradna, a cégek minden nap újra elfoglalnák
+a `limit` helyeit, és egy idő után egyetlen jó cég sem jutna el az AI-ig.
+
+Mérve közvetlenül a javítás után: **40 → 3 cég** menne AI-hoz (**92%
+megtakarítás**).
+
+A "hasznalhato kapcsolat" definíciója átkerült a `validate.py`-ba
+(`CONTACT_USABLE_SQL`), és az `export.py` is onnan veszi — így egy későbbi
+szigorítás mindkét helyen egyszerre hat.
+
+**A domain-ellenőrzés külön nem kellett:** domain nélkül nincs enrichment,
+tehát kapcsolat sincs — a kapcsolat-szűrés automatikusan kizárja őket. Ezzel
+a `resolve-domains` versenyhelyzete is megszűnt: a domain nélküli cégek
+`error` állapotban **maradnak**, tehát a parancs újra megtalálja őket.
+
+*(Az eredeti leírás alább, az indoklás és a mérési adatok miatt.)*
+
+### B4 (eredeti leírás). `score.py` kontakt- ÉS domain-ellenőrzés az AI-hívás elé, + a `resolve-domains` versenyhelyzete  `~30 perc`
 
 **A jelenlegi viselkedés** (mérve, majd ugyanaznap bővítve, 2026-08-31): a
 `leadgen/score.py` az ops_pain (Profession.hu) cégeket AI-val minősíti, és

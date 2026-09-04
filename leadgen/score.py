@@ -39,7 +39,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from . import config, db, grounding, labels, llm, pricing, prompts
+from . import config, db, grounding, labels, llm, pricing, prompts, validate
 
 # Visszamenoleges kompatibilitas az eval-riporttal es a dead-dev pontszammal.
 # Ez mar NEM automatikus kizarasi kuszob.
@@ -252,9 +252,37 @@ def _personalization(rs: dict, evidence: list, szoveg: str,
 
 
 def run(limit: int = 20, dry: bool = False, verbose: bool = True) -> ScoreStats:
-    """A meg nem pontozott, Profession-forrassal rendelkezo cegek minositese."""
+    """A meg nem pontozott, Profession-forrassal rendelkezo cegek minositese.
+
+    ⚠️ CSAK OLYAN CEGET MINOSITUNK, AKINEK MAR VAN HASZNALHATO CIME.
+    A szures SZANDEKOSAN AZ SQL-BEN van, nem a cikluson beluli `continue`-ban
+    -- ket okbol, es a masodik a fontosabb:
+
+    1. PENZ. Ket AI-hivas megy cegenkent (osztalyozas + szemelyre szabas).
+       Kapcsolat nelkul mindketto karba vesz: a lead sosem exportalhato.
+       Merve (2026-09-04): 40 Profession-cegbol 37-nek nem volt hasznalhato
+       cime -- a mar elkoltott AI-hivasok 92%-a felesleges volt.
+
+    2. EHEZTETES. Ha Pythonban ugranank at oket, a `scored_at` NULL maradna,
+       tehat HOLNAP UJRA bekerulnenek a `limit`-be, es elfoglalnak a helyeket
+       a valoban feldolgozhato cegek elol. A fenti aranynal ez azt jelentene,
+       hogy egy ido utan EGYETLEN jo ceg sem jutna el az AI-ig -- csendben,
+       hibauzenet nelkul.
+
+    A ceg NEM esik ki: a `scored_at` NULL marad, tehat automatikusan
+    elokerul, amint kap egy hasznalhato cimet (`resolve-domains` -> `enrich`,
+    vagy `enrich --rescan-contacts`).
+
+    MELLEKHATAS, AMI VALOJABAN JAVITAS: a domain nelkuli cegek igy `error`
+    allapotban MARADNAK. Eddig a `score` kiirta oket onnan (`scored`-ba), es
+    ezzel lathatatlanna tette oket a `resolve-domains` szamara, ami kizarolag
+    `status='error'` cegeket keres. Merve ugyanaznap: mind a 36 domain
+    nelkuli ceg `scored`/`ready` volt, egy sem `error`-ban -- a
+    `resolve-domains` parancsnak nem volt mit feldolgoznia.
+    (OPCIONALIS.md B4 pont.)
+    """
     stats = ScoreStats()
-    rows = db.query("""
+    rows = db.query(f"""
         select c.id, c.company_name, c.normalized_domain, c.city,
                c.dev_state, c.dev_evidence, c.signal_score
           from companies c
@@ -262,6 +290,9 @@ def run(limit: int = 20, dry: bool = False, verbose: bool = True) -> ScoreStats:
            and c.status not in ('suppressed', 'rejected')
            and exists (select 1 from sources s
                         where s.company_id = c.id and s.source_type = 'profession')
+           and exists (select 1 from contacts ct
+                        where ct.company_id = c.id
+                          and {validate.CONTACT_USABLE_SQL})
          order by c.first_seen_at
          limit %s
     """, (limit,))
@@ -269,6 +300,8 @@ def run(limit: int = 20, dry: bool = False, verbose: bool = True) -> ScoreStats:
     if not rows:
         if verbose:
             print("Nincs minositesre varo ceg.")
+            print("  (csak olyan ceg kerul ide, akinek MAR van hasznalhato cime --")
+            print("   domain nelkuli cegek: ./leadgen.sh resolve-domains)")
             print("  Uj hirdetesek: ./leadgen.sh ingest ops-pain")
         return stats
 
