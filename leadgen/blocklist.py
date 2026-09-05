@@ -42,6 +42,15 @@ _DIRECTORIES = {
     "nemzeticegtar.hu", "cegjegyzek.hu", "cegkereso.hu", "vallalkozasok.hu",
     "yelp.com", "yellowpages.com", "europages.hu", "europages.com",
     "kisokos.hu", "iranyar.hu", "startlap.hu", "hirdetes.hu",
+    # 2026-09-05: a Google Search-alapu domain-feloldas hozta elo oket.
+    # Egy cegnevre kereséskor a talalati lista NAGY RESZE ilyen oldal --
+    # merve 6 cegen: 24 talalatbol 15 volt katalogus/allasportal/kozossegi.
+    # A `profession.hu` kulon fontos: az a SAJAT forrasunk, tehat garantaltan
+    # ott van minden ops_pain ceg talalati listajaban.
+    "profession.hu", "cvonline.hu", "allasportal.hu", "jobline.hu",
+    "indeed.com", "hu.indeed.com", "glassdoor.com",
+    "wikipedia.org", "hu.wikipedia.org", "wikidata.org", "wikiwand.com",
+    "arukereso.hu", "olcsobbat.hu", "bizinfo.hu", "cegtar.hu",
 }
 # Altalanos szolgaltatok, amik sosem egy ceg sajat domainje
 _GENERIC = {

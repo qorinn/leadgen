@@ -26,13 +26,24 @@ Vagyis az engine mukodokepes, de a DOMAIN FELOLDAS valodi munka -- nem
 "kiolvassuk a valaszbol".
 
 ════════════════════════════════════════════════════════════════════════════
-A DOMAIN FELOLDAS HAROM LEPCSOJE (terv 9/4)
+A DOMAIN FELOLDAS OT LEPCSOJE (terv 9/4, bovitve 2026-09-05)
 
 Olcsotol a dragaig, es az elso talalat nyer:
 
-  1. A HIRDETES SZOVEGEBEN levo URL      -- ingyen
+  1. A HIRDETES SZOVEGEBEN levo URL           -- ingyen
   2. `name_key` egyezes a mar ismert cegekkel -- ingyen
-  3. Google Maps lekerdezes a cegnevre   -- ~$0.005/ceg, KULON KAPCSOLOVAL
+  3. DOMAIN-KITALALAS a cegnevbol             -- ingyen   (~28%, merve)
+  4. Google SEARCH a cegnevre                 -- ~$0.0005/ceg
+  5. Google MAPS lekerdezes a cegnevre        -- ~$0.005/ceg
+
+A 3-4. lepcso 2026-09-05-en kerult be, a 32 beragadt ceg meresebol. A
+3. INGYENES, es maganak a cegnevnek az alakjabol dolgozik. A 4. azert elozi
+meg a Mapset, mert TIZEDANNYIBA kerul es magasabb a talalati aranya: a
+Maps-hez Google Cegprofil kell, a Search barmit megtalal, ami indexelve van.
+
+⚠️ A 3. es 4. lepcso TALALGAT, ezert MINDKETTO atmegy a `_ceg_e_az_oldal()`
+ellenorzesen -- lasd annak a docstringjet: ellenorzes nelkul a
+"24/7 Hungary Zrt." a `24.hu` hirportalt kapta volna domainkent.
 
 Ha egyik sem talal: a ceg BEKERUL `status='error'` allapotban, `name_key`
 kulccsal. NEM VESZ EL -- a terv kifejezetten ezt irja elo. Kesobb egy masik
@@ -47,7 +58,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .. import blocklist, db, labels, normalize, pricing, storage
+import httpx
+from selectolax.parser import HTMLParser
+
+from .. import blocklist, db, enrich, labels, normalize, pricing, storage
 from ..engines import EngineDef
 from . import apify
 
@@ -101,10 +115,176 @@ def _domain_a_dbbol(cegnev: str, varos: str | None) -> str | None:
     return None
 
 
+# Ceges/foldrajzi toltelekszavak, amik a cegnevben szerepelnek, de a ceg
+# SAJAT oldalan gyakran nincsenek kiirva. Ha ezeket is megkovetelnenk, helyes
+# domaineket utasitanank el -- merve: `melonapp.hu` a "technology"-n,
+# `menziesaviation.hu` a "hungary"-n bukott el.
+#
+# ⚠️ IPARAGI szo (autojavito, szerviz, marketing) SZANDEKOSAN NINCS itt: az a
+# megkulonbozteto resz egyik fele, es pont az akadalyozza meg, hogy egy
+# VERSENYTARS oldalat fogadjuk el (lasd a docstring `greenpowergarage.hu`
+# peldajat).
+_ALTALANOS_NEVRESZ = {
+    "hungary", "hungaria", "magyarorszag", "magyar", "budapest",
+    "international", "global", "europe", "european", "eu",
+    "group", "holding", "holdings", "company", "corporation",
+    "technology", "technologies", "tech", "systems", "system",
+    "solutions", "solution", "services", "service", "consulting",
+    "invest", "investment", "partners", "team",
+}
+
+
+def _ceg_e_az_oldal(domain: str, cegnev: str) -> bool:
+    """Tenyleg EZE a cege ez a domain? Ingyen -- a sajat crawlerunkkel.
+
+    ⚠️ EZ A LEPCSO NEM ELHAGYHATO, es nem is kozmetika. A 3. es 4. lepcso
+    egyarant TALALGAT: a domain-kitalalas nevbol epit cimet, a Google Search
+    pedig egy talalati listat ad. Mindketto adhat mas ceget.
+
+    Merve (2026-09-05, a 32 beragadt cegen):
+      - ellenorzes NELKUL a "24/7 Hungary Zrt." -> `24.hu` lett (hirportal)
+      - a "Palla Autojavito Kft." Search-talalatai kozott a #3 egy MASIK
+        autoszerviz volt (`greenpowergarage.hu`)
+
+    Egy rossz domain nem "hianyzo adat", hanem AKTIV KAR: lecrawloljuk egy
+    idegen ceg oldalat, az o cimeit vesszuk fel kapcsolatnak, es VEGUL NEKIK
+    kuldunk levelet a mi leadunk neveben.
+
+    A SZABALY A 21 MAR FELOLDOTT CEG MERESEBOL SZULETETT (2026-09-05), nem
+    elmeletbol. Ket korabbi, szigorubb valtozat MEGBUKOTT valos adaton:
+
+      "minden szo szerepeljen"  -> elutasitotta a `melonapp.hu`-t, mert a
+          "Melon HR Technology Kft." nevbol a "technology" szo nincs az
+          oldalon. Ugyanigy bukott a `menziesaviation.hu` a "hungary"-n.
+          A ceges nevekben levo ALTALANOS szavak (Hungary, Technology,
+          Services, Group) gyakran nincsenek kiirva a sajat oldalon.
+
+      "legyen benne a <title>-ben" -> elutasitotta a `vizmuvek.hu`-t, aminek
+          a cime "Ugyintezes - Kezdolap". Sok ceg cimeben egyaltalan nincs
+          cegnev.
+
+    Egy "legalabb a fele egyezzen" valtozat is MEGBUKOTT: a "Palla
+    Autojavito Kft."-t elfogadta a `greenpowergarage.hu`-ra, mert az
+    "autojavito" szo egy MASIK autoszerviz oldalan is ott van. Az iparagi
+    szo tehat barmely versenytarsra illeszkedik -- pont a legveszelyesebb
+    eset.
+
+    A MOSTANI szabaly: eldobjuk a ceges/foldrajzi toltelekszavakat
+    (`_ALTALANOS_NEVRESZ`), es a MARADEK MINDEGYIKE szerepeljen az oldal
+    szovegeben. Igy a megkulonbozteto resz ("palla", "melon", "menzies")
+    kotelezo, a toltelek ("technology", "hungary") viszont nem.
+    """
+    alap = normalize.normalize_company_name(cegnev) or ""
+    # A megkulonbozteto reszek: toltelekszavak nelkul, 3 karakter felett.
+    kulcsszavak = [w for w in alap.split()
+                   if len(w) >= 3 and w not in _ALTALANOS_NEVRESZ]
+    if not kulcsszavak:
+        # Csak toltelekbol allo nev ("BP BSC", "24/7 Hungary") -- domain
+        # alapjan nem azonosithato, ezert NEM talalgatunk.
+        return False
+
+    try:
+        with httpx.Client(timeout=10, follow_redirects=True,
+                          headers=enrich.FEJLECEK) as c:
+            r = c.get(f"https://{domain}")
+        if r.status_code >= 400:
+            return False
+        szoveg = normalize.strip_accents(
+            enrich._text_of(HTMLParser(r.text))).lower()
+    except Exception:  # noqa: BLE001
+        return False
+
+    domain_szoveg = normalize.strip_accents(domain.lower())
+    return all(w in szoveg or w in domain_szoveg for w in kulcsszavak)
+
+
+def _domain_talalgatas(cegnev: str) -> str | None:
+    """3. lepcso: a domain kitalalasa a CEGNEVBOL. Ingyen.
+
+    A magyar kkv-k domainje gyakran a cegnev ekezet nelkuli, egybeirt alakja
+    (`Auto Palace Buda Kft.` -> `autopalacebuda.hu`). Merve a 32 beragadt
+    cegen: 9 talalat (28%) -- nulla koltseggel, es olyan cegeknel is, amiket
+    a Google Maps nem ismer (nincs Cegprofiljuk).
+
+    Minden jelolt atmegy a `_ceg_e_az_oldal()` ellenorzesen.
+    """
+    alap = normalize.normalize_company_name(cegnev) or ""
+    szavak = alap.split()
+    if not szavak:
+        return None
+    egybe = "".join(szavak)
+    jeloltek = [f"{egybe}.hu", f"{egybe}.com"]
+    if len(szavak) > 1:
+        jeloltek.append("-".join(szavak) + ".hu")
+
+    for domain in jeloltek:
+        if blocklist.is_platform(domain):
+            continue
+        if _ceg_e_az_oldal(domain, cegnev):
+            return domain
+    return None
+
+
+# Az OLCSO Search actor. A hivatalos `apify/google-search-scraper` ugyanezt
+# adja, de $4.50/1000 kereses helyett ez $0.50/1000 -- KILENCSZER olcsobb, es
+# merve negyszer gyorsabb (10 mp vs 43 mp). Ugyanazt a domaint talalta meg a
+# teszteseteken (2026-09-05).
+SEARCH_ACTOR = "scraperlink/google-search-results-serp-scraper"
+
+
+def _domain_a_searchbol(cegnev: str, varos: str | None) -> str | None:
+    """4. lepcso: Google Search a cegnevre. ~$0.0005/ceg.
+
+    MIERT A MAPS ELOTT: a Maps-hez Google Cegprofil kell, ES abban kitoltott
+    weboldal. Egy B2B ceg (ipari beszallito, szoftvercég, nagykereskedes)
+    gyakran nincs is a Mapsen -- a nevere kereseskor viszont az elso talalat
+    a sajat oldala. Merve 6 cegen: 5-nel az #1 talalat a ceg sajat domainje
+    volt. Raadasul tizedannyiba kerul, mint a Maps ($0.0005 vs $0.005).
+
+    A talalati lista NAGY RESZE katalogus (`nemzeticegtar`, `ceginformacio`,
+    `profession.hu`) -- ezeket a `blocklist` szuri. Ami marad, az MEG MINDIG
+    csak jelolt: a `_ceg_e_az_oldal()` dont rola.
+    """
+    kereses = f"{cegnev} {varos or ''}".strip()
+    try:
+        items = apify.run_actor(SEARCH_ACTOR, {
+            "keyword": kereses,
+            "limit": "10",
+            "country": "HU",
+            "hl": "hu",
+        }, timeout=300, verbose=False)
+    except Exception:  # noqa: BLE001
+        return None
+
+    for item in items or []:
+        for talalat in (item.get("results") or []):
+            domain = normalize.normalize_domain(
+                talalat.get("link") or talalat.get("url") or "")
+            if not domain or blocklist.is_platform(domain):
+                continue
+            if _ceg_e_az_oldal(domain, cegnev):
+                return domain
+    return None
+
+
 def _domain_a_mapsbol(cegnev: str, varos: str | None) -> str | None:
-    """3. lepcso: Google Maps lekerdezes. FIZETOS (~$0.005/ceg).
+    """5. lepcso: Google Maps lekerdezes. FIZETOS (~$0.005/ceg).
 
     Csak akkor fut, ha a hivo oldal kifejezetten kerte (`--resolve-maps`).
+
+    ⚠️ EZ IS ATMEGY A `_ceg_e_az_oldal()` ELLENORZESEN (2026-09-05 ota).
+    Korabban nem: azt feltetelezteuk, hogy a Google Cegprofilban szereplo
+    weboldal hiteles. Elesben megcafolodott -- a Maps NEM a pontos ceget
+    talalja meg, hanem a legjobban illeszkedo HELYET:
+
+        "BSJI 23 Kft."      -> budapest.hu   (Budapest fovaros oldala!)
+        "Profession Services" -> profession.hu (a SAJAT forrasunk)
+        "BP BSC"            -> bp.com        (British Petroleum)
+        "MADS - Marton Aron Iskolaszovetkezet" -> mads.hu
+
+    Egyik sem "hianyzo adat", hanem AKTIV KAR: lecrawloltuk volna oket, es
+    az o cimeikre ment volna level. Merve ugyanaznap: a Maps negy talalatabol
+    NEGY bukott meg az ellenorzesen.
     """
     kereses = f"{cegnev} {varos or 'Hungary'}".strip()
     try:
@@ -117,13 +297,32 @@ def _domain_a_mapsbol(cegnev: str, varos: str | None) -> str | None:
         return None
     for it in items or []:
         domain = normalize.normalize_domain(it.get("website") or "")
-        if domain and not blocklist.is_platform(domain):
+        if not domain or blocklist.is_platform(domain):
+            continue
+        if _ceg_e_az_oldal(domain, cegnev):
             return domain
     return None
 
 
 def _feloldas(hirdetes: dict, maps: bool) -> tuple[str | None, str]:
-    """A harom lepcso egymas utan. (domain, honnan)."""
+    """Az OT lepcso egymas utan, OLCSOTOL A DRAGAIG. (domain, honnan).
+
+    Az elso talalat nyer, tehat a dragabb lepcso csak akkor fut, ha az
+    olcsobb nem talalt. A `maps` kapcsolo a KET FIZETOS lepcsore vonatkozik
+    (4-5): a hivo oldal igy tudja koltseg nelkul futtatni az egeszet.
+
+        1. hirdetes szovege     ingyen
+        2. mar ismert cegnev    ingyen
+        3. domain-kitalalas     ingyen      (~28%, merve 2026-09-05)
+        4. Google Search        $0.0005     (a maradek nagy resze)
+        5. Google Maps          $0.005      (vegso tartalek)
+
+    MIERT VAN A SEARCH A MAPS ELOTT: tizedannyiba kerul, es magasabb a
+    talalati aranya -- a Maps-hez Google Cegprofil kell, a Search viszont
+    barmit megtalal, ami indexelve van. A Maps ott er tobbet, ahol a ceg
+    fizikai uzlet/telephely (szerviz, etterem, bolt); ezert marad utolsonak,
+    nem esik ki.
+    """
     cegnev = hirdetes.get("companyName") or ""
     varos = hirdetes.get("addressLocality") or hirdetes.get("location")
     szoveg = " ".join(str(hirdetes.get(k) or "") for k in
@@ -135,7 +334,13 @@ def _feloldas(hirdetes: dict, maps: bool) -> tuple[str | None, str]:
     d = _domain_a_dbbol(cegnev, varos)
     if d:
         return d, "mar ismert ceg"
+    d = _domain_talalgatas(cegnev)
+    if d:
+        return d, "domain-kitalalas"
     if maps:
+        d = _domain_a_searchbol(cegnev, varos)
+        if d:
+            return d, "google search"
         d = _domain_a_mapsbol(cegnev, varos)
         if d:
             return d, "google maps"
@@ -400,7 +605,18 @@ def resolve_pending(limit: int = 20, dry: bool = False,
             print(f"    lekerdezne: {row['company_name']} @ {row['city'] or 'Hungary'}")
             continue
 
-        domain = _domain_a_mapsbol(row["company_name"], row["city"])
+        # UGYANAZ a lepcsosor, mint az ingestnel -- olcsotol a dragaig.
+        # A 3. lepcso (kitalalas) INGYENES, tehat ezeknel a mar beragadt
+        # cegeknel is erdemes eloszor megprobalni: merve a 32 beragadt cegen
+        # 9-et old fel nulla koltseggel.
+        honnan = "domain-kitalalas"
+        domain = _domain_talalgatas(row["company_name"])
+        if not domain:
+            honnan = "google search"
+            domain = _domain_a_searchbol(row["company_name"], row["city"])
+        if not domain:
+            honnan = "google maps"
+            domain = _domain_a_mapsbol(row["company_name"], row["city"])
         if not domain:
             stats["sikertelen"] += 1
             if verbose:
@@ -425,14 +641,14 @@ def resolve_pending(limit: int = 20, dry: bool = False,
 
         stats["feloldva"] += 1
         if verbose:
-            print(f"    ✅ {row['company_name'][:40]:<42} {domain}")
+            print(f"    ✅ {row['company_name'][:40]:<42} {domain}  ({honnan})")
         with db.connect() as conn, conn.cursor() as cur:
             cur.execute("""
                 update companies
                    set normalized_domain = %s, domain = %s,
-                       status = 'new', status_note = 'domain feloldva: google maps'
+                       status = 'new', status_note = %s
                  where id = %s
-            """, (domain, f"https://{domain}", row["id"]))
+            """, (domain, f"https://{domain}", f"domain feloldva: {honnan}", row["id"]))
             labels.clear_label(cur, row["id"], "domain_missing")
 
     if verbose:
