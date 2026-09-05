@@ -32,6 +32,59 @@ def _upsert_company(cur, item: dict, engine: EngineDef) -> str | None:
 
     from ..normalize import normalize_company_name, normalize_phone
 
+    nev_kulcs = normalize_company_name(item.get("title") or "")
+    varos = item.get("city")
+
+    # ⚠️ A `companies` tablan KET egyedi megszoritas van, es az `on conflict`
+    # csak EGYET tud kezelni:
+    #     companies_domain_uniq     (normalized_domain)
+    #     companies_name_city_uniq  (name_key, city)
+    #
+    # Eles hiba (2026-09-05): a "Zento Marketing / Szeged" ceg mar letezett
+    # DOMAIN NELKUL (egy korabbi futasbol, `error` allapotban). A Maps most
+    # domainnel hozta vissza -- az `on conflict (normalized_domain)` ezt NEM
+    # fogta, mert a domain uj volt, es a (name_key, city) utkozes
+    # `UniqueViolation`-t dobott. Ez az EGESZ batch tranzakciojat elvitte:
+    # egyetlen duplikatum miatt a tobbi ceg sem kerult be, pedig a talalatokat
+    # MAR KIFIZETTUK.
+    #
+    # Ezert eloszor MEGKERESSUK a ceget mindket kulcs szerint, es ha megvan,
+    # FRISSITJUK -- csak akkor szurunk be, ha tenyleg uj.
+    cur.execute(
+        """
+        select id from companies
+         where (%(domain)s::text is not null
+                and normalized_domain = %(domain)s::text)
+            or (%(nev)s::text is not null
+                and name_key = %(nev)s::text
+                and city is not distinct from %(varos)s::text)
+         limit 1
+        """,
+        {"domain": key.normalized_domain, "nev": nev_kulcs, "varos": varos},
+    )
+    meglevo = cur.fetchone()
+
+    if meglevo:
+        # A meglevo sort NEM irjuk felul vakon: a domaint es a varost csak
+        # akkor toltjuk ki, ha eddig hianyzott. Igy egy kesobbi, pontosabb
+        # forras (pl. a `resolve-domains`) eredmenye nem vesz el.
+        cur.execute(
+            """
+            update companies
+               set last_seen_at      = now(),
+                   phone             = coalesce(phone, %s),
+                   city              = coalesce(city, %s),
+                   domain            = coalesce(domain, %s),
+                   normalized_domain = coalesce(normalized_domain, %s),
+                   platform_url      = coalesce(platform_url, %s)
+             where id = %s
+            """,
+            (normalize_phone(item.get("phone") or ""), varos,
+             website or None, key.normalized_domain, key.platform_url,
+             meglevo["id"]),
+        )
+        return meglevo["id"]
+
     cur.execute(
         """
         insert into companies (company_name, name_key, domain, normalized_domain,
@@ -45,9 +98,9 @@ def _upsert_company(cur, item: dict, engine: EngineDef) -> str | None:
               city  = coalesce(companies.city, excluded.city)
           returning id, (xmax = 0) as uj_sor
         """,
-        (item.get("title"), normalize_company_name(item.get("title") or ""),
+        (item.get("title"), nev_kulcs,
          website or None, key.normalized_domain, key.platform_url,
-         item.get("categoryName"), item.get("city"),
+         item.get("categoryName"), varos,
          normalize_phone(item.get("phone") or ""),
          engine.campaign, engine.best_offer, engine.base_score),
     )

@@ -108,3 +108,48 @@ class TestBlocklist:
                   "wikipedia.org", "hu.wikipedia.org", "cvonline.hu",
                   "jobline.hu", "arukereso.hu"):
             assert blocklist.is_platform(d), d
+
+
+class TestMapsUpsert:
+    """A `companies` tablan KET egyedi megszoritas van, es az `on conflict`
+    csak EGYET tud kezelni."""
+
+    def test_mindket_egyedi_kulcs_szerint_keresunk_meglevo_ceget(self):
+        """ELES HIBA (2026-09-05): a "Zento Marketing / Szeged" ceg mar
+        letezett DOMAIN NELKUL (`error` allapotban). A Maps domainnel hozta
+        vissza -- az `on conflict (normalized_domain)` ezt nem fogta, mert a
+        domain uj volt, es a (name_key, city) utkozes `UniqueViolation`-t
+        dobott.
+
+        A kar NEM egy kimaradt ceg volt: a kivetel az EGESZ batch
+        tranzakciojat elvitte, tehat a tobbi 14 ceg sem kerult be -- pedig a
+        talalatokat MAR KIFIZETTUK ($0.09).
+        """
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps._upsert_company)
+        assert "name_key = %(nev)s" in forras, \
+            "az upsert nem keres (name_key, city) szerint -> UniqueViolation"
+        assert "normalized_domain = %(domain)s" in forras, \
+            "az upsert nem keres domain szerint"
+
+    def test_a_meglevo_ceg_adatait_nem_irjuk_felul_vakon(self):
+        """A `coalesce` iranya szamit: a MEGLEVO ertek nyer.
+
+        Egy kesobbi, pontosabb forras (pl. a `resolve-domains` altal
+        ellenorzott domain) eredmenyet nem irhatja felul egy ujabb
+        Maps-talalat, ami ugyanarra a cegre mas domaint ad.
+        """
+        import inspect
+        import re
+
+        from leadgen.sources import maps
+
+        # A szokozoket normalizaljuk: a teszt a LOGIKAT vedje, ne a
+        # SQL-formazast -- kulonben egy ujraigazitas buktatna el.
+        forras = re.sub(r"\s+", " ", inspect.getsource(maps._upsert_company))
+        for mezo in ("domain", "normalized_domain", "phone", "city"):
+            assert f"{mezo} = coalesce({mezo}, %s)" in forras, (
+                f"a `{mezo}` mezot vakon felulirja egy ujabb Maps-talalat")

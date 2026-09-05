@@ -12,6 +12,7 @@ KOLTSEG: minden futas utan naplozzuk a felhasznalast, hogy ne meglepetes legyen.
 """
 from __future__ import annotations
 
+import datetime as dt
 import time
 from typing import Any
 
@@ -81,6 +82,99 @@ def dataset_items(dataset_id: str, limit: int = 1000) -> list[dict[str, Any]]:
     return items
 
 
+# Ennyiszer probaljuk meg elinditani a futast. Az INDITAS egyetlen rovid
+# HTTP-hivas -- ha az elszall, nem "a szolgaltatas van lent", hanem egy
+# pillanatnyi halozati zavar volt.
+_INDITAS_KISERLET = 3
+
+# Ennyi masodpercen belul inditott futast tekintunk "a mienknek" az
+# ujraprobalas elott (lasd `_friss_futas`).
+_FRISS_FUTAS_MP = 180
+
+
+def _friss_futas(actor: str) -> dict | None:
+    """A legutobbi, EPP MOST inditott futas -- ha van ilyen.
+
+    MIERT KELL EZ AZ UJRAPROBALAS ELE: a `RemoteProtocolError` azt jelenti,
+    hogy a szerver valasz nelkul bontotta a kapcsolatot -- de a kerest MAR
+    FELDOLGOZHATTA. Ha vakon ujrainditanank, ket futast fizetnenk ki
+    ugyanazert az adatert.
+
+    Ezert ujraprobalas elott megnezzuk, van-e frissen inditott futas. Ha
+    igen, azt "orokbe fogadjuk" ahelyett, hogy ujat inditanank.
+    """
+    try:
+        with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
+            r = c.get(f"{API}/acts/{actor.replace('/', '~')}/runs",
+                      headers=_headers(), params={"limit": 1, "desc": "true"})
+        if r.status_code >= 300:
+            return None
+        elemek = ((r.json() or {}).get("data") or {}).get("items") or []
+    except httpx.HTTPError:
+        return None
+    if not elemek:
+        return None
+
+    futas = elemek[0]
+    indult = futas.get("startedAt") or ""
+    try:
+        ts = dt.datetime.fromisoformat(indult.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    kora = (dt.datetime.now(dt.timezone.utc) - ts).total_seconds()
+    if kora > _FRISS_FUTAS_MP:
+        return None            # regi futas, nem a mostani kiserletunk
+    return futas
+
+
+def _inditas_ujraprobalva(actor: str, payload: dict, verbose: bool = True) -> dict:
+    """A futas elinditasa, atmeneti halozati hiba eseten ujraprobalva.
+
+    ELES ESET (2026-08-29 -- 09-05): az `ingest` lepes NYOLC alkalommal
+    bukott el, tobbnyire egyetlen `httpx.RemoteProtocolError: Server
+    disconnected without sending a response` miatt -- vagyis egy pillanatnyi
+    halozati zavaron. Mivel az `ingest` a lanc ELSO lepese es naponta egyszer
+    fut, egyetlen ilyen zavar egesz napra kiejtette az uj cegek gyujteset.
+
+    A tobbi lepes (koztuk a `resolve-domains`, ami UGYANEZT a hivot
+    hasznalja) vegig hibatlan volt -- tehat nem az Apify volt lent, csak
+    ennek az egy hivasnak nem volt ujraprobalasa.
+    """
+    utolso = ""
+    for kiserlet in range(_INDITAS_KISERLET):
+        if kiserlet:
+            # Hatha az elozo kiserles MEGIS elindult egy futast: ne fizessunk
+            # ketszer ugyanazert (lasd `_friss_futas` docstringjet).
+            meglevo = _friss_futas(actor)
+            if meglevo:
+                if verbose:
+                    print(f"  (az elozo inditas megis sikerult -- "
+                          f"folytatas: run={meglevo.get('id')})")
+                return meglevo
+            time.sleep(2 * kiserlet)
+
+        try:
+            with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
+                r = c.post(f"{API}/acts/{actor.replace('/', '~')}/runs",
+                           headers=_headers(), json=payload)
+        except httpx.HTTPError as exc:
+            utolso = f"{type(exc).__name__}: {exc}"
+            if verbose:
+                print(f"  inditas {kiserlet + 1}/{_INDITAS_KISERLET} "
+                      f"sikertelen ({type(exc).__name__}) -- ujraprobalom")
+            continue
+
+        if r.status_code >= 300:
+            # HTTP-hibat NEM probalunk ujra: az nem halozati zavar, hanem a
+            # keres maga rossz (hibas input, elfogyott keret, rossz kulcs).
+            raise ApifyError(f"{actor} inditas -> HTTP {r.status_code}: {r.text[:400]}")
+        return (r.json() or {}).get("data") or {}
+
+    raise ApifyError(
+        f"{actor}: az inditas {_INDITAS_KISERLET} probalkozas utan sem "
+        f"sikerult. Utolso hiba: {utolso}")
+
+
 def run_actor(actor: str, payload: dict, timeout: int = 900,
               verbose: bool = True) -> list[dict[str, Any]]:
     """Actor futtatasa es a dataset visszaadasa.
@@ -120,12 +214,7 @@ def run_actor(actor: str, payload: dict, timeout: int = 900,
         print(f"  Apify actor: {actor}")
 
     # ── 1. A futas INDITASA ──────────────────────────────────────────────
-    with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
-        r = c.post(f"{API}/acts/{actor.replace('/', '~')}/runs",
-                   headers=_headers(), json=payload)
-    if r.status_code >= 300:
-        raise ApifyError(f"{actor} inditas -> HTTP {r.status_code}: {r.text[:400]}")
-    futas = (r.json() or {}).get("data") or {}
+    futas = _inditas_ujraprobalva(actor, payload, verbose=verbose)
     run_id = futas.get("id")
     dataset_id = futas.get("defaultDatasetId")
     if not run_id or not dataset_id:

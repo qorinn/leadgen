@@ -185,3 +185,129 @@ def test_a_lekerdezes_halozati_hibaja_nem_szakitja_meg_a_futast(_token, monkeypa
 
     items = apify.run_actor("teszt/actor", {}, verbose=False)
     assert items == [{"title": "A ceg"}]
+
+
+# ─── Az inditas ujraprobalasa (2026-09-05) ─────────────────────────────────
+
+
+def test_egy_halozati_zavar_nem_ejti_ki_a_napi_ingestet(_token, monkeypatch):
+    """ELES ESET: az `ingest` NYOLC alkalommal bukott el, tobbnyire egyetlen
+    `RemoteProtocolError` miatt -- a szerver valasz nelkul bontotta a
+    kapcsolatot. Mivel az `ingest` a lanc ELSO lepese es naponta EGYSZER fut,
+    egyetlen ilyen zavar egesz napra kiejtette az uj cegek gyujteset.
+
+    A tobbi lepes (koztuk a `resolve-domains`, ami UGYANEZT a hivot
+    hasznalja) vegig hibatlan volt -- tehat nem az Apify volt lent.
+    """
+    naplo: list = []
+    hivasok = {"n": 0}
+
+    class _Kliens(_HamisKliens):
+        def post(self, url, **kw):
+            hivasok["n"] += 1
+            if hivasok["n"] == 1:
+                raise httpx.RemoteProtocolError(
+                    "Server disconnected without sending a response.")
+            return _HamisValasz(201, {"data": {"id": "R1", "defaultDatasetId": "D1",
+                                               "status": "SUCCEEDED"}})
+
+        def get(self, url, **kw):
+            if "/runs" in url and "/acts/" in url:
+                # nincs frissen inditott futas -> szabad ujraprobalni
+                return _HamisValasz(200, {"data": {"items": []}})
+            return super().get(url, **kw)
+
+    valaszok = {
+        "/users/me/limits": _HamisValasz(200, {"data": {"current": {"monthlyUsageUsd": 1},
+                                                        "limits": {"maxMonthlyUsageUsd": 10}}}),
+        "/actor-runs/": _HamisValasz(200, {"data": {"status": "SUCCEEDED"}}),
+        "/datasets/": _HamisValasz(200, [{"title": "A ceg"}]),
+    }
+    monkeypatch.setattr(httpx, "Client", _Kliens(valaszok, naplo))
+    monkeypatch.setattr(apify.time, "sleep", lambda _s: None)
+
+    items = apify.run_actor("teszt/actor", {}, verbose=False)
+    assert items == [{"title": "A ceg"}], "egy atmeneti zavar utan is le kell futnia"
+    assert hivasok["n"] == 2, "pontosan egyszer kellett volna ujraprobalni"
+
+
+def test_nem_inditunk_MASODIK_futast_ha_az_elso_megis_elindult(_token, monkeypatch):
+    """A `RemoteProtocolError` azt jelenti, hogy nem kaptunk valaszt -- de a
+    szerver a kerest MAR FELDOLGOZHATTA.
+
+    Ha vakon ujrainditananank, KETSZER fizetnenk ugyanazert az adatert. Ezert
+    ujraprobalas elott megnezzuk, van-e frissen inditott futas, es ha igen,
+    azt "orokbe fogadjuk".
+    """
+    import datetime as dt
+
+    naplo: list = []
+    post_hivasok = {"n": 0}
+    most = dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+
+    class _Kliens(_HamisKliens):
+        def post(self, url, **kw):
+            post_hivasok["n"] += 1
+            raise httpx.RemoteProtocolError("Server disconnected")
+
+        def get(self, url, **kw):
+            if "/runs" in url and "/acts/" in url:
+                # A futas MEGIS elindult -- epp most.
+                return _HamisValasz(200, {"data": {"items": [
+                    {"id": "MEGIS", "defaultDatasetId": "D9", "startedAt": most}]}})
+            return super().get(url, **kw)
+
+    valaszok = {
+        "/users/me/limits": _HamisValasz(200, {"data": {"current": {"monthlyUsageUsd": 1},
+                                                        "limits": {"maxMonthlyUsageUsd": 10}}}),
+        "/actor-runs/": _HamisValasz(200, {"data": {"status": "SUCCEEDED"}}),
+        "/datasets/": _HamisValasz(200, [{"title": "A ceg"}]),
+    }
+    monkeypatch.setattr(httpx, "Client", _Kliens(valaszok, naplo))
+    monkeypatch.setattr(apify.time, "sleep", lambda _s: None)
+
+    items = apify.run_actor("teszt/actor", {}, verbose=False)
+    assert items == [{"title": "A ceg"}]
+    assert post_hivasok["n"] == 1, \
+        "a mar elindult futast orokbe kell fogadni, nem ujat inditani"
+
+
+def test_a_regi_futast_nem_fogadjuk_orokbe(_token, monkeypatch):
+    """Csak a FRISSEN inditott futas lehet a mienk. Egy tegnapi futas
+    orokbefogadasa a tegnapi adatot adna vissza mai gyanant."""
+    import datetime as dt
+
+    regi = (dt.datetime.now(dt.timezone.utc)
+            - dt.timedelta(seconds=apify._FRISS_FUTAS_MP + 60))
+    naplo: list = []
+
+    class _Kliens(_HamisKliens):
+        def get(self, url, **kw):
+            if "/runs" in url and "/acts/" in url:
+                return _HamisValasz(200, {"data": {"items": [
+                    {"id": "REGI", "defaultDatasetId": "D0",
+                     "startedAt": regi.isoformat().replace("+00:00", "Z")}]}})
+            return super().get(url, **kw)
+
+    monkeypatch.setattr(httpx, "Client", _Kliens({}, naplo))
+    assert apify._friss_futas("teszt/actor") is None
+
+
+def test_a_HTTP_hibat_nem_probaljuk_ujra(_token, monkeypatch):
+    """Egy 400/402 nem halozati zavar, hanem a keres maga rossz (hibas input,
+    elfogyott keret). Ujraprobalni ertelmetlen -- es ha a keret fogyott el,
+    karos is lenne."""
+    naplo: list = []
+    post_hivasok = {"n": 0}
+
+    class _Kliens(_HamisKliens):
+        def post(self, url, **kw):
+            post_hivasok["n"] += 1
+            return _HamisValasz(400, {"error": {"message": "invalid input"}})
+
+    monkeypatch.setattr(httpx, "Client", _Kliens({}, naplo))
+    monkeypatch.setattr(apify.time, "sleep", lambda _s: None)
+
+    with pytest.raises(apify.ApifyError):
+        apify._inditas_ujraprobalva("teszt/actor", {}, verbose=False)
+    assert post_hivasok["n"] == 1, "HTTP-hibat NEM szabad ujraprobalni"
