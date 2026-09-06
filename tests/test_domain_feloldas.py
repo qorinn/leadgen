@@ -268,3 +268,70 @@ def test_a_potlas_a_lancban_az_ingest_utan_van():
     nevek = [l.nev for l in schedule.lepesek()]
     assert nevek.index("potlas") == nevek.index("ingest") + 1
     assert nevek.index("potlas") < nevek.index("enrich")
+
+
+class TestFeloldasBackoff:
+    """A feloldhatatlan ceg ne kerüljön minden nap ujra a fizetos listara."""
+
+    def test_a_dry_soha_nem_ir(self):
+        """ELES HIBA (2026-09-06): a `--retry-failed` nullazasa a `--dry`
+        ellenorzese ELOTT futott, tehat egy `--retry-failed --dry` csendben
+        visszaallitotta mind az ot ceg szamlalojat -- pont azt a hatast
+        valtva ki, aminek a MEGNEZESE lett volna a cel.
+
+        A `--dry` igerete az egesz rendszerben ugyanaz (CLAUDE.md
+        Invariansok #1): megmutatja, mi tortenne, de nem tortenik meg.
+        """
+        import ast
+        import inspect
+
+        from leadgen.sources import profession
+
+        forras = inspect.getsource(profession.resolve_pending).lstrip()
+        fa = ast.parse(forras)
+
+        # Minden `resolve_attempts = 0` nullazasnak `not dry` feltetel ALATT
+        # kell lennie. Az `if`-eket jarjuk be, es azt nezzuk, hogy a nullazo
+        # SQL melyik feltetel torzseben van.
+        vedve = False
+        for csomopont in ast.walk(fa):
+            if not isinstance(csomopont, ast.If):
+                continue
+            torzs = "\n".join(
+                ast.get_source_segment(forras, s) or "" for s in csomopont.body)
+            if "resolve_attempts = 0" not in torzs:
+                continue
+            felt = ast.get_source_segment(forras, csomopont.test) or ""
+            assert "dry" in felt, (
+                "a --retry-failed nullazasa `--dry` alatt is lefut "
+                f"(feltetel: {felt!r})")
+            vedve = True
+        assert vedve, "nem talaltam a szamlalo-nullazast"
+
+    def test_van_felso_hatar_a_kiserletekre(self):
+        """Hatar nelkul ugyanaz az ot ceg minden reggel ujra lekerdezodne --
+        fizetos Maps-hivassal, orokre. A kar nem elsosorban a penz, hanem hogy
+        a naplo minden nap ugyanazt az ot kudarcot irja ki, es ez elnyomja a
+        valodi uj munkat."""
+        from leadgen.sources import profession
+
+        assert profession.MAX_FELOLDAS_KISERLET >= 1
+        import inspect
+        forras = inspect.getsource(profession.resolve_pending)
+        assert "resolve_attempts < %s" in forras, \
+            "a munkalista nem szuri a mar feladott cegeket"
+
+    def test_a_feladas_visszafordithato(self):
+        """A feloldas logikaja valtozik (1 lepcsorol 5-re bovult). Vegleges
+        feladas eseten egy jovobeli javitas SOHA nem erne el ezeket a
+        cegeket -- csendben, mert senki nem nezi ujra a `error` sorokat."""
+        import inspect
+
+        from leadgen import cli
+        from leadgen.sources import profession
+
+        assert "retry_failed" in inspect.signature(
+            profession.resolve_pending).parameters
+        # A kapcsolo a CLI-bol is elerheto legyen -- egy csak Pythonbol hivhato
+        # parameter ugyanolyan elerhetetlen, mintha nem is lenne.
+        assert "--retry-failed" in inspect.getsource(cli)

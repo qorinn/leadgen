@@ -235,6 +235,13 @@ LLM_QUALITY_MODEL=claude-haiku-4-5     # claude-*       → Anthropic
 | `ingest ops-pain --location Budapest` | csak erre a településre |
 | `resolve-domains --limit 20` | **FIZETŐS**: a beragadt cégek domainje Maps-ből |
 | `resolve-domains --dry` | megmutatja, kiket kérdezne le |
+| `resolve-domains --retry-failed` | a **feladott** cégeket is újra próbálja |
+
+> **Miért „adja fel" a rendszer egy cég feloldását?** 3 sikertelen kísérlet után
+> a cég kikerül a listából. Enélkül ugyanaz a néhány cég minden reggel újra
+> lekérdeződne — fizetős hívással, örökre —, és a napló minden nap ugyanazokat a
+> kudarcokat írná ki, elnyomva a valódi új munkát. Ez **nem végleges**: ha a
+> feloldás logikája javul, a `--retry-failed` mindet visszahozza.
 
 | `ingest ops-pain --force` | a ma már lefuttatott kereséseket is újra futtatja |
 | `ingest ops-pain --refresh-days 0` | soha ne hagyjon ki keresést |

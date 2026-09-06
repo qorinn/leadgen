@@ -206,7 +206,13 @@ def _cmd_score(args: argparse.Namespace) -> int:
 
 
 def _cmd_resolve_domains(args: argparse.Namespace) -> int:
-    profession.resolve_pending(limit=args.limit, dry=args.dry)
+    stats = profession.resolve_pending(limit=args.limit, dry=args.dry,
+                                       retry_failed=args.retry_failed)
+    if stats.get("feladva"):
+        print(f"\n  {stats['feladva']} ceg kikerult a listabol "
+              f"({profession.MAX_FELOLDAS_KISERLET} sikertelen kiserlet).")
+        print("  Ha a feloldas logikaja javul, hozd vissza oket:")
+        print("    ./leadgen.sh resolve-domains --retry-failed")
     return 0
 
 
@@ -630,6 +636,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="a domain nelkul beragadt cegek feloldasa (FIZETOS)")
     rd.add_argument("--limit", type=int, default=20)
     rd.add_argument("--dry", action="store_true", help="csak a terv -- nem kolt")
+    rd.add_argument("--retry-failed", action="store_true",
+                    help="a mar feladott cegeket is probalja ujra "
+                         "(a feloldas logikajanak javitasa utan)")
     rd.set_defaults(func=_cmd_resolve_domains)
 
     en = sub.add_parser("enrich", help="weboldalak feldolgozasa (`new` -> `enriched`)")

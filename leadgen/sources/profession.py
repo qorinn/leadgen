@@ -563,8 +563,18 @@ def _feldolgoz(hirdetes: dict, maps: bool, stats: dict, verbose: bool,
                              {"resolution": honnan}, source_id)
 
 
+# Ennyi sikertelen kiserlet utan a ceg kikerul a munkalistabol.
+#
+# MIERT 3, ES MIERT NEM 1: az elso kudarc lehet atmeneti (Apify-kimaradas,
+# halozati zavar, epp nem indexelt talalat). A harmadik mar mintazat. Merve
+# a beragadt 5 cegen: mindegyik nevebol ELVILEG sem azonosithato a cegoldal
+# (`24/7 Hungary Zrt.`, `BP BSC`), tehat naluk mar az elso kiserlet is
+# eldontotte a kerdest -- a 3 a bizonytalanabb eseteknek ad meg egy eselyt.
+MAX_FELOLDAS_KISERLET = 3
+
+
 def resolve_pending(limit: int = 20, dry: bool = False,
-                    verbose: bool = True) -> dict:
+                    verbose: bool = True, retry_failed: bool = False) -> dict:
     """A domain nelkul beragadt cegek feloldasa Google Maps-szel. FIZETOS.
 
     MIERT KELL KULON PARANCS, ES MIERT NEM AZ INGEST RESZE:
@@ -578,20 +588,55 @@ def resolve_pending(limit: int = 20, dry: bool = False,
     domain nelkul, es semmilyen ingest-kapcsoloval nem lehetett volna
     utolerni oket.)
     """
-    stats = {"vizsgalt": 0, "feloldva": 0, "sikertelen": 0}
+    stats = {"vizsgalt": 0, "feloldva": 0, "sikertelen": 0, "feladva": 0}
+
+    if retry_failed and not dry:
+        # A feloldas logikaja valtozik (1 lepcsorol 5-re bovult, es bovulhet
+        # meg). E nelkul a kapcsolo nelkul egy jovobeli javitas SOHA nem erne el
+        # azokat a cegeket, amiket a regi, gyengebb logika adott fel.
+        #
+        # ⚠️ A `not dry` NEM ELHAGYHATO. A `--dry` igerete az, hogy NEM IR --
+        # es ez a nullazas irna. Elesben (2026-09-06) egy `--retry-failed --dry`
+        # csendben visszaallitotta mind az ot ceg szamlalojat, tehat pont azt
+        # a hatast valtotta ki, aminek a megnezese lett volna a cel.
+        n = db.execute(
+            """
+            update companies set resolve_attempts = 0
+             where normalized_domain is null and campaign = 'ops_pain'
+               and resolve_attempts > 0
+            """)
+        if verbose and n:
+            print(f"  {n} korabban feladott ceg visszakerult a listaba "
+                  f"(--retry-failed)\n")
+
+    # `--retry-failed --dry` eseten a szamlalot NEM nullaztuk, tehat a
+    # munkalistat ugy kell osszeallitani, mintha nullaztuk volna -- kulonben a
+    # szaraz futas ures listat mutatna, es azt sugallna, hogy nincs mit tenni.
+    hatar = MAX_FELOLDAS_KISERLET if not (retry_failed and dry) else 10 ** 9
     rows = db.query("""
-        select c.id, c.company_name, c.city
+        select c.id, c.company_name, c.city, c.resolve_attempts
           from companies c
          where c.normalized_domain is null
            and c.campaign = 'ops_pain'
            and c.status = 'error'
+           and c.resolve_attempts < %s
          order by c.first_seen_at
          limit %s
-    """, (limit,))
+    """, (hatar, limit))
 
     if not rows:
         if verbose:
             print("Nincs feloldasra varo ceg.")
+            feladott = db.query("""
+                select count(*) as n from companies
+                 where normalized_domain is null and campaign = 'ops_pain'
+                   and status = 'error' and resolve_attempts >= %s
+            """, (MAX_FELOLDAS_KISERLET,))[0]["n"]
+            if feladott:
+                print(f"  ({feladott} ceg {MAX_FELOLDAS_KISERLET} sikertelen "
+                      f"kiserlet utan kikerult a listabol -- ezek neve alapjan\n"
+                      f"   nem azonosithato a cegoldal. Ujraprobalas: "
+                      f"resolve-domains --retry-failed)")
         return stats
 
     if verbose:
@@ -619,10 +664,22 @@ def resolve_pending(limit: int = 20, dry: bool = False,
             domain = _domain_a_mapsbol(row["company_name"], row["city"])
         if not domain:
             stats["sikertelen"] += 1
+            hanyadik = (row.get("resolve_attempts") or 0) + 1
+            elfogyott = hanyadik >= MAX_FELOLDAS_KISERLET
+            if elfogyott:
+                stats["feladva"] += 1
             if verbose:
-                print(f"    ❔ {row['company_name'][:40]:<42} nem talalt")
-            db.execute("update companies set status_note = %s where id = %s",
-                       ("Maps-feloldas sikertelen", row["id"]))
+                jel = f"  ({hanyadik}/{MAX_FELOLDAS_KISERLET}"
+                jel += " -- tobbet nem probaljuk)" if elfogyott else ")"
+                print(f"    ❔ {row['company_name'][:40]:<42} nem talalt{jel}")
+            db.execute(
+                """
+                update companies
+                   set status_note = %s,
+                       resolve_attempts = resolve_attempts + 1
+                 where id = %s
+                """,
+                (f"domain-feloldas sikertelen ({hanyadik}. kiserlet)", row["id"]))
             continue
 
         # Ha kozben mar letezik ez a domain (masik forrasbol), NE hozzunk
