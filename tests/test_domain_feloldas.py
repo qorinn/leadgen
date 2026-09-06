@@ -335,3 +335,82 @@ class TestFeloldasBackoff:
         # A kapcsolo a CLI-bol is elerheto legyen -- egy csak Pythonbol hivhato
         # parameter ugyanolyan elerhetetlen, mintha nem is lenne.
         assert "--retry-failed" in inspect.getsource(cli)
+
+
+class TestKudarcFajtak:
+    """A HAROMFELE kudarc nem egyforma, es nem is szabad egyformanak lennie.
+
+    A szamlalo elso valtozata mind a harmat egybevette. Ez KET IRANYBA
+    tevedett egyszerre:
+
+      - egy Apify-kimaradas harom napon at vegleg kiejtett volna egy
+        tokeletesen feloldhato ceget (tul szigoru),
+      - kozben a `24/7 Hungary Zrt.` -- aminek a nevebol ELVILEG sem lehet
+        domaint talalni -- harom FIZETOS lekerdezest kapott (tul engedekeny).
+    """
+
+    def test_a_nevbol_nem_azonosithato_ceget_fel_sem_kerdezzuk(self):
+        """DETERMINISZTIKUS eset: ugyanaz a nev holnap is ugyanezt adja."""
+        assert profession.azonosithato_a_nevbol("24/7 Hungary Zrt.") is False
+        assert profession.azonosithato_a_nevbol("Hungary Group Kft.") is False
+        # ...de egy valodi nev igen:
+        assert profession.azonosithato_a_nevbol("Palla Autójavító Kft.") is True
+        assert profession.azonosithato_a_nevbol("Melon HR Technology Kft.") is True
+
+    def test_ez_a_dontes_a_fizetos_lepcsok_ELOTT_van(self):
+        """Ha a nev-ellenorzes a Search/Maps UTAN futna, semmit nem sporolna --
+        pont a fizetos reszt kellett volna megelegnie."""
+        import inspect
+
+        forras = inspect.getsource(profession.resolve_pending)
+        assert forras.index("azonosithato_a_nevbol") < \
+            forras.index("_domain_a_searchbol"), \
+            "a nev-ellenorzes a fizetos lepcsok UTAN fut -- igy nem sporol semmit"
+
+    def test_a_fizetos_lepcsok_kulon_jelzik_a_technikai_hibat(self):
+        """ELES OK: mindket lepcso `except Exception: return None`-t hasznalt,
+        tehat egy Apify-kimaradas MEGKULONBOZTETHETETLEN volt attol, hogy
+        megkerestuk es nem talaltuk. Egy szamlalo, ami a kettot egybeveszi,
+        csendben kiejt egy jo ceget."""
+        import inspect
+
+        for fuggveny in (profession._domain_a_searchbol,
+                         profession._domain_a_mapsbol):
+            forras = inspect.getsource(fuggveny)
+            assert "raise TechnikaiHiba" in forras, (
+                f"{fuggveny.__name__} a technikai hibat 'nincs talalat'-kent "
+                f"jelenti -- ez veglegesen kiejtheti a ceget")
+
+    def test_a_technikai_hiba_NEM_szamit_kiserletnek(self):
+        """A szamlalo csak akkor nohet, ha tenylegesen KERESTUNK."""
+        import ast
+        import inspect
+
+        forras = inspect.getsource(profession.resolve_pending).lstrip()
+        fa = ast.parse(forras)
+
+        # A `resolve_attempts + 1` novelesnek olyan agban kell lennie, ami
+        # NEM a technikai hiba aga. A technikai ag `continue`-val zarul,
+        # mielott a novelo ag egyaltalan elerheto lenne.
+        technikai_ag = next(
+            n for n in ast.walk(fa)
+            if isinstance(n, ast.If)
+            and "technikai is not None" in (
+                ast.get_source_segment(forras, n.test) or ""))
+        torzs = "\n".join(
+            ast.get_source_segment(forras, s) or "" for s in technikai_ag.body)
+        assert "resolve_attempts" not in torzs, \
+            "a technikai hiba noveli a kiserlet-szamlalot"
+        assert "continue" in torzs, \
+            "a technikai hiba nem lep tovabb -- beleeshet a szamlalo-novelo agba"
+
+    def test_az_ingestet_nem_tori_el_az_uj_kivetel(self):
+        """A `_feloldas()` az INGEST utjan is fut, ahol nincs szamlalo. Ott a
+        technikai hiba ugyanaz, mint a "nem talaltam" -- a ceg `error`-ba megy,
+        es a `resolve-domains` kesobb utoleri. Ha a kivetel ott kiszivarogna,
+        egyetlen Apify-zavar az EGESZ ingestet elvinne."""
+        import inspect
+
+        forras = inspect.getsource(profession._feloldas)
+        assert forras.count("except TechnikaiHiba") == 2, \
+            "a _feloldas nem fogja el mindket fizetos lepcso technikai hibajat"

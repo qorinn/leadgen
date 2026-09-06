@@ -134,6 +134,46 @@ _ALTALANOS_NEVRESZ = {
 }
 
 
+class TechnikaiHiba(RuntimeError):
+    """Kulso szolgaltatas hibaja a feloldas kozben.
+
+    ⚠️ EZ NEM AZ, HOGY "nincs talalat". Ez azt jelenti, hogy MEG SEM TUDTUK
+    KERDEZNI -- Apify-kimaradas, halozati zavar, idotullepes.
+
+    Miert kell kulon kivetel: a ket fizetos lepcso korabban `except
+    Exception: return None`-t hasznalt, tehat egy Apify-kimaradas
+    MEGKULONBOZTETHETETLEN volt attol, hogy megkerestuk es nem talaltuk.
+    Egy szamlalo, ami a kettot egybeveszi, harom rossz napon vegleg kiejtene
+    egy tokeletesen feloldhato ceget -- csendben.
+    """
+
+
+def _megkulonbozteto_szavak(cegnev: str) -> list[str]:
+    """A cegnev azon szavai, amik TENYLEG azonositjak a ceget.
+
+    Toltelek nelkul (`_ALTALANOS_NEVRESZ`), 3 karakter felett. Ha ez ures,
+    a nevbol elvileg sem lehet megtalalni a ceget -- lasd
+    `azonosithato_a_nevbol()`.
+    """
+    alap = normalize.normalize_company_name(cegnev) or ""
+    return [w for w in alap.split()
+            if len(w) >= 3 and w not in _ALTALANOS_NEVRESZ]
+
+
+def azonosithato_a_nevbol(cegnev: str) -> bool:
+    """Van-e ertelme egyaltalan elkezdeni a feloldast?
+
+    Ez DETERMINISZTIKUS: ugyanaz a nev holnap is ugyanezt a valaszt adja.
+    Ezert ha `False`, az ujraprobalas nem "meg egy esely", hanem garantaltan
+    ugyanaz az eredmeny -- csak fizetunk erte megegyszer.
+
+    Peldak a valos adatbol: `24/7 Hungary Zrt.` -> a "hungary" toltelek, a
+    "24" es a "7" harom karakter alatt van, tehat nem marad semmi. Ellenorzes
+    nelkul ez a ceg a `24.hu` hirportalt kapta volna.
+    """
+    return bool(_megkulonbozteto_szavak(cegnev))
+
+
 def _ceg_e_az_oldal(domain: str, cegnev: str) -> bool:
     """Tenyleg EZE a cege ez a domain? Ingyen -- a sajat crawlerunkkel.
 
@@ -174,13 +214,10 @@ def _ceg_e_az_oldal(domain: str, cegnev: str) -> bool:
     szovegeben. Igy a megkulonbozteto resz ("palla", "melon", "menzies")
     kotelezo, a toltelek ("technology", "hungary") viszont nem.
     """
-    alap = normalize.normalize_company_name(cegnev) or ""
-    # A megkulonbozteto reszek: toltelekszavak nelkul, 3 karakter felett.
-    kulcsszavak = [w for w in alap.split()
-                   if len(w) >= 3 and w not in _ALTALANOS_NEVRESZ]
+    kulcsszavak = _megkulonbozteto_szavak(cegnev)
     if not kulcsszavak:
-        # Csak toltelekbol allo nev ("BP BSC", "24/7 Hungary") -- domain
-        # alapjan nem azonosithato, ezert NEM talalgatunk.
+        # Csak toltelekbol allo nev ("24/7 Hungary") -- domain alapjan nem
+        # azonosithato, ezert NEM talalgatunk.
         return False
 
     try:
@@ -253,8 +290,10 @@ def _domain_a_searchbol(cegnev: str, varos: str | None) -> str | None:
             "country": "HU",
             "hl": "hu",
         }, timeout=300, verbose=False)
-    except Exception:  # noqa: BLE001
-        return None
+    except Exception as exc:  # noqa: BLE001
+        # NEM `return None`: az azt jelentene, hogy "megkerestuk, nincs".
+        # Egy Apify-kimaradas nem bizonyit semmit a cegrol.
+        raise TechnikaiHiba(f"google search: {type(exc).__name__}: {exc}") from exc
 
     for item in items or []:
         for talalat in (item.get("results") or []):
@@ -293,8 +332,8 @@ def _domain_a_mapsbol(cegnev: str, varos: str | None) -> str | None:
             "maxCrawledPlacesPerSearch": 1,
             "language": "hu",
         }, timeout=300, verbose=False)
-    except Exception:  # noqa: BLE001
-        return None
+    except Exception as exc:  # noqa: BLE001
+        raise TechnikaiHiba(f"google maps: {type(exc).__name__}: {exc}") from exc
     for it in items or []:
         domain = normalize.normalize_domain(it.get("website") or "")
         if not domain or blocklist.is_platform(domain):
@@ -338,12 +377,22 @@ def _feloldas(hirdetes: dict, maps: bool) -> tuple[str | None, str]:
     if d:
         return d, "domain-kitalalas"
     if maps:
-        d = _domain_a_searchbol(cegnev, varos)
-        if d:
-            return d, "google search"
-        d = _domain_a_mapsbol(cegnev, varos)
-        if d:
-            return d, "google maps"
+        # Az INGEST szamara egy technikai hiba ugyanaz, mint a "nem talaltam":
+        # a hirdetes akkor is bekerul, a ceg `error` allapotba megy, es a
+        # `resolve-domains` kesobb ugyis utoleri. A megkulonboztetes CSAK ott
+        # szamit, ahol szamlalo van -- lasd `resolve_pending()`.
+        try:
+            d = _domain_a_searchbol(cegnev, varos)
+            if d:
+                return d, "google search"
+        except TechnikaiHiba:
+            pass
+        try:
+            d = _domain_a_mapsbol(cegnev, varos)
+            if d:
+                return d, "google maps"
+        except TechnikaiHiba:
+            pass
     return None, "nem sikerult"
 
 
@@ -563,14 +612,28 @@ def _feldolgoz(hirdetes: dict, maps: bool, stats: dict, verbose: bool,
                              {"resolution": honnan}, source_id)
 
 
-# Ennyi sikertelen kiserlet utan a ceg kikerul a munkalistabol.
+# Ennyi EREDMENYTELEN kereses utan a ceg kikerul a munkalistabol.
 #
-# MIERT 3, ES MIERT NEM 1: az elso kudarc lehet atmeneti (Apify-kimaradas,
-# halozati zavar, epp nem indexelt talalat). A harmadik mar mintazat. Merve
-# a beragadt 5 cegen: mindegyik nevebol ELVILEG sem azonosithato a cegoldal
-# (`24/7 Hungary Zrt.`, `BP BSC`), tehat naluk mar az elso kiserlet is
-# eldontotte a kerdest -- a 3 a bizonytalanabb eseteknek ad meg egy eselyt.
-MAX_FELOLDAS_KISERLET = 3
+# ⚠️ MI SZAMIT BELE, ES MI NEM -- EZ A FONTOSABB RESZ:
+#
+#   ⃠ "a nevbol nem azonosithato"  -> AZONNAL kikerul, nulla koltseggel.
+#     Ez determinisztikus: a `24/7 Hungary Zrt.` nevbol holnap sem lesz tobb
+#     megkulonbozteto szo. Itt az ujraprobalas nem "meg egy esely", hanem
+#     garantaltan ugyanaz az eredmeny -- csak fizetunk erte megegyszer.
+#
+#   ⚠ TECHNIKAI HIBA (Apify-kimaradas, halozat) -> NEM SZAMIT BELE.
+#     Ez nem a cegrol szol. Ha beleszamitana, harom rossz nap vegleg kiejtene
+#     egy tokeletesen feloldhato ceget, es soha senki nem tudna meg, miert.
+#
+#   ❔ "megkerestuk, nem talaltuk"  -> EZ szamit, es EZERT van 2 kiserlet.
+#     Ez az EGYETLEN eset, ahol az ujraprobalasnak van ertelme: a Google
+#     talalati listaja valtozik, es egy ceg kaphat kesobb weboldalt. De ez
+#     lassu valtozas -- napi ismetlessel a masodik kiserlet utan mar nem tanul
+#     tobbet a rendszer, csak fizet.
+#
+# Korabban ez a szam 3 volt, es MINDHAROM esetet egybevette. Az elso ketto
+# szetvalasztasa utan a 3. kiserlet mar nem vedett semmi ellen.
+MAX_FELOLDAS_KISERLET = 2
 
 
 def resolve_pending(limit: int = 20, dry: bool = False,
@@ -588,7 +651,8 @@ def resolve_pending(limit: int = 20, dry: bool = False,
     domain nelkul, es semmilyen ingest-kapcsoloval nem lehetett volna
     utolerni oket.)
     """
-    stats = {"vizsgalt": 0, "feloldva": 0, "sikertelen": 0, "feladva": 0}
+    stats = {"vizsgalt": 0, "feloldva": 0, "sikertelen": 0, "feladva": 0,
+             "nem_azonosithato": 0, "technikai_hiba": 0}
 
     if retry_failed and not dry:
         # A feloldas logikaja valtozik (1 lepcsorol 5-re bovult, es bovulhet
@@ -633,15 +697,21 @@ def resolve_pending(limit: int = 20, dry: bool = False,
                    and status = 'error' and resolve_attempts >= %s
             """, (MAX_FELOLDAS_KISERLET,))[0]["n"]
             if feladott:
-                print(f"  ({feladott} ceg {MAX_FELOLDAS_KISERLET} sikertelen "
-                      f"kiserlet utan kikerult a listabol -- ezek neve alapjan\n"
-                      f"   nem azonosithato a cegoldal. Ujraprobalas: "
-                      f"resolve-domains --retry-failed)")
+                print(f"  ({feladott} ceg kikerult a listabol -- vagy a nevuk "
+                      f"alapjan nem azonosithatoak,\n"
+                      f"   vagy {MAX_FELOLDAS_KISERLET} kereses sem talalt "
+                      f"rajuk semmit. Ujraprobalas:\n"
+                      f"   ./leadgen.sh resolve-domains --retry-failed)")
         return stats
 
     if verbose:
-        koltseg = len(rows) * pricing.APIFY_TALALAT_USD
-        print(f"{len(rows)} ceg feloldasa Google Maps-szel  (~${koltseg:.3f})"
+        # A koltsegbecsles CSAK azokra a cegekre vonatkozik, amiket tenyleg
+        # le fogunk kerdezni. A nevbol nem azonosithatoak ingyen esnek ki --
+        # ha oket is beleszamolnank, a becsles tobbet igerne, mint a valosag.
+        fizetos = [r for r in rows if azonosithato_a_nevbol(r["company_name"])]
+        koltseg = len(fizetos) * pricing.APIFY_TALALAT_USD
+        print(f"{len(rows)} ceg feloldasa  (ebbol {len(fizetos)} fizetos "
+              f"lekerdezes, ~${koltseg:.3f})"
               + ("   [SZARAZ FUTAS]" if dry else ""))
 
     for row in rows:
@@ -650,18 +720,66 @@ def resolve_pending(limit: int = 20, dry: bool = False,
             print(f"    lekerdezne: {row['company_name']} @ {row['city'] or 'Hungary'}")
             continue
 
+        # ── 0. A NEVBOL ELVILEG AZONOSITHATO A CEG? ──────────────────────
+        # Ez a lepes INGYENES es DETERMINISZTIKUS. Ha a nevbol nem marad
+        # megkulonbozteto resz, akkor a Search es a Maps is csak talalgatna,
+        # es a talalatot ugyanez a szabaly utasitana el a masik vegen. Nincs
+        # ertelme kifizetni -- se ma, se harom nap mulva.
+        if not azonosithato_a_nevbol(row["company_name"]):
+            stats["nem_azonosithato"] += 1
+            stats["feladva"] += 1
+            if verbose:
+                print(f"    ⃠ {row['company_name'][:40]:<42} a nevbol nem "
+                      f"azonosithato (nem koltunk ra)")
+            with db.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """
+                    update companies
+                       set status_note = %s, resolve_attempts = %s
+                     where id = %s
+                    """,
+                    ("a cegnev csak altalanos szavakbol all -- domain alapjan "
+                     "nem azonosithato", MAX_FELOLDAS_KISERLET, row["id"]))
+                # A cimke teszi ATNEZHETOVE: a `review` felulet igy ki tudja
+                # listazni, mi az, amit a gep elvileg sem tud megoldani, es
+                # ami emberi kiegeszitest (kezi domain) igenyel.
+                labels.set_label(cur, row["id"], "domain_unresolvable",
+                                 {"reason": "a nevbol nem azonosithato"})
+            continue
+
         # UGYANAZ a lepcsosor, mint az ingestnel -- olcsotol a dragaig.
         # A 3. lepcso (kitalalas) INGYENES, tehat ezeknel a mar beragadt
         # cegeknel is erdemes eloszor megprobalni: merve a 32 beragadt cegen
         # 9-et old fel nulla koltseggel.
+        #
+        # A ket FIZETOS lepcso `TechnikaiHiba`-t dob, ha meg sem tudta
+        # kerdezni. Azt KULON kezeljuk: az nem a cegrol szol.
         honnan = "domain-kitalalas"
+        technikai: str | None = None
         domain = _domain_talalgatas(row["company_name"])
         if not domain:
             honnan = "google search"
-            domain = _domain_a_searchbol(row["company_name"], row["city"])
-        if not domain:
+            try:
+                domain = _domain_a_searchbol(row["company_name"], row["city"])
+            except TechnikaiHiba as exc:
+                technikai = str(exc)
+        if not domain and technikai is None:
             honnan = "google maps"
-            domain = _domain_a_mapsbol(row["company_name"], row["city"])
+            try:
+                domain = _domain_a_mapsbol(row["company_name"], row["city"])
+            except TechnikaiHiba as exc:
+                technikai = str(exc)
+
+        if not domain and technikai is not None:
+            # ⚠️ A SZAMLALO NEM NO. Egy Apify-kimaradas nem bizonyit semmit a
+            # cegrol -- ha beleszamitana, harom rossz nap vegleg kiejtene egy
+            # tokeletesen feloldhato ceget, es soha senki nem tudna meg, miert.
+            stats["technikai_hiba"] += 1
+            if verbose:
+                print(f"    ⚠ {row['company_name'][:40]:<42} "
+                      f"{technikai[:40]} (nem szamit kiserletnek)")
+            continue
+
         if not domain:
             stats["sikertelen"] += 1
             hanyadik = (row.get("resolve_attempts") or 0) + 1

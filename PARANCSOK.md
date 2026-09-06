@@ -237,11 +237,19 @@ LLM_QUALITY_MODEL=claude-haiku-4-5     # claude-*       → Anthropic
 | `resolve-domains --dry` | megmutatja, kiket kérdezne le |
 | `resolve-domains --retry-failed` | a **feladott** cégeket is újra próbálja |
 
-> **Miért „adja fel" a rendszer egy cég feloldását?** 3 sikertelen kísérlet után
-> a cég kikerül a listából. Enélkül ugyanaz a néhány cég minden reggel újra
-> lekérdeződne — fizetős hívással, örökre —, és a napló minden nap ugyanazokat a
-> kudarcokat írná ki, elnyomva a valódi új munkát. Ez **nem végleges**: ha a
-> feloldás logikája javul, a `--retry-failed` mindet visszahozza.
+> **Mikor „adja fel" a rendszer egy cég feloldását?** Háromféle kudarc van, és
+> nem egyformán számítanak:
+>
+> | Jel | Mi történt | Számít kísérletnek? |
+> |---|---|---|
+> | ⃠ | a cégnév csak általános szavakból áll (`24/7 Hungary Zrt.`) | **azonnal kiesik, ingyen** — ez holnap sem lesz más |
+> | ⚠ | technikai hiba (Apify-kimaradás, hálózat) | **nem** — ez nem a cégről szól |
+> | ❔ | megkerestük, nem találtuk | igen, 2 ilyen után kiesik |
+>
+> Enélkül ugyanaz a néhány cég minden reggel újra lekérdeződne — fizetős
+> hívással, örökre —, és a napló minden nap ugyanazokat a kudarcokat írná ki,
+> elnyomva a valódi új munkát. Ez **nem végleges**: ha a feloldás logikája
+> javul, a `--retry-failed` mindet visszahozza.
 
 | `ingest ops-pain --force` | a ma már lefuttatott kereséseket is újra futtatja |
 | `ingest ops-pain --refresh-days 0` | soha ne hagyjon ki keresést |

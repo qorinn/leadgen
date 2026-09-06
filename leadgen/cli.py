@@ -208,9 +208,24 @@ def _cmd_score(args: argparse.Namespace) -> int:
 def _cmd_resolve_domains(args: argparse.Namespace) -> int:
     stats = profession.resolve_pending(limit=args.limit, dry=args.dry,
                                        retry_failed=args.retry_failed)
+    if stats.get("technikai_hiba"):
+        # KULON sor, mert ez NEM a cegrol szol: kulso szolgaltatas hibaja.
+        # A szamlalojuk nem nott, tehat holnap ujra sorra kerulnek.
+        print(f"\n  {stats['technikai_hiba']} cegnel technikai hiba volt "
+              f"(Apify/halozat) -- ez NEM szamit kiserletnek,")
+        print("  holnap ujra sorra kerulnek.")
     if stats.get("feladva"):
-        print(f"\n  {stats['feladva']} ceg kikerult a listabol "
-              f"({profession.MAX_FELOLDAS_KISERLET} sikertelen kiserlet).")
+        reszek = []
+        if stats.get("nem_azonosithato"):
+            reszek.append(f"{stats['nem_azonosithato']} a nevbol nem "
+                          f"azonosithato (nem koltottunk ra)")
+        maradek = stats["feladva"] - stats.get("nem_azonosithato", 0)
+        if maradek:
+            reszek.append(f"{maradek} elerte a "
+                          f"{profession.MAX_FELOLDAS_KISERLET} eredmenytelen "
+                          f"kereses hatarat")
+        print(f"\n  {stats['feladva']} ceg kikerult a listabol: "
+              + ", ".join(reszek) + ".")
         print("  Ha a feloldas logikaja javul, hozd vissza oket:")
         print("    ./leadgen.sh resolve-domains --retry-failed")
     return 0
