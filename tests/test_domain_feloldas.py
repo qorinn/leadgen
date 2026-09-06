@@ -153,3 +153,49 @@ class TestMapsUpsert:
         for mezo in ("domain", "normalized_domain", "phone", "city"):
             assert f"{mezo} = coalesce({mezo}, %s)" in forras, (
                 f"a `{mezo}` mezot vakon felulirja egy ujabb Maps-talalat")
+
+
+class TestIngestKapcsolatkezeles:
+    """A DB-kapcsolat nem lehet nyitva egy lassu kulso hivas alatt."""
+
+    def test_a_db_kapcsolat_nem_fogja_kozre_az_apify_hivast(self):
+        """ELES HIBA (2026-09-04 es 09-06): egyetlen `with db.connect()` fogta
+        kozre az EGESZ ciklust, tehat a kapcsolat tetlenul allt minden
+        Apify-hivas alatt (6-46 masodperc). A Supabase poolere a tetlen
+        kapcsolatot lezarja, es a kovetkezo iras elszall:
+        `psycopg.OperationalError: server closed the connection unexpectedly`.
+
+        A kar nem "nem gyujtottunk" volt, hanem "gyujtottunk, KIFIZETTUK
+        (31 + 21 talalat, $0.19 + $0.13), es eldobtuk".
+
+        A teszt azt orzi, hogy az `apify.run_actor` hivas NE legyen egyetlen
+        atfogo `db.connect()` blokkon belul.
+        """
+        import inspect
+        import re
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps.ingest)
+        sorok = forras.split("\n")
+
+        # Az `apify.run_actor` sorat keressuk, es megnezzuk, hogy folotte
+        # nyitva van-e egy `with db.connect()` KISEBB behuzassal (tehat
+        # korbeoleli).
+        apify_sor = next(i for i, s in enumerate(sorok) if "apify.run_actor" in s)
+        apify_behuzas = len(sorok[apify_sor]) - len(sorok[apify_sor].lstrip())
+
+        for i in range(apify_sor - 1, -1, -1):
+            sor = sorok[i]
+            # A KOMMENTEKET kihagyjuk: a fuggveny fejleceben epp az van
+            # leirva, MIERT nem szabad korbeolelni a hivast -- a sajat
+            # magyarazatunk nem buktathatja el a tesztet.
+            if not sor.strip() or sor.lstrip().startswith("#"):
+                continue
+            behuzas = len(sor) - len(sor.lstrip())
+            if behuzas < apify_behuzas and "with db.connect()" in sor:
+                raise AssertionError(
+                    "a db.connect() korbeoleli az apify.run_actor hivast -- "
+                    "a kapcsolat tetlenul all a hivas alatt, es a pooler lezarja")
+            if behuzas == 0 and sor.strip().startswith("def "):
+                break

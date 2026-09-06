@@ -175,42 +175,60 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
         return stats
 
     maradek = max_results
-    with db.connect() as conn, conn.cursor() as cur:
-        for term, loc, search in tervezett:
-            if maradek <= 0:
-                stats["hatralevo"] = len(tervezett) - stats["lekerdezes"]
-                break
-            payload = {
-                "searchStringsArray": [term],
-                "locationQuery": loc,
-                "maxCrawledPlacesPerSearch": min(maradek, search.max_per_search),
-                "language": "hu",
-                "skipClosedPlaces": True,
-            }
-            if search.only_with_website:
-                # Akinek nincs weboldala, azt nem tudjuk feldolgozni -- ne is
-                # fizessunk erte. Az actor forrasnal szuri, nem utana.
-                payload["website"] = "withWebsite"
-            items = apify.run_actor(ACTOR, payload)
-            stats["lekerdezes"] += 1
-            maradek -= len(items)
+    # ⚠️ A DB-KAPCSOLAT NEM LEHET NYITVA AZ APIFY-HIVAS ALATT.
+    #
+    # Korabban egyetlen `with db.connect()` fogta kozre az EGESZ ciklust --
+    # tehat a kapcsolat nyitva allt (tetlenul) minden Apify-hivas alatt is,
+    # ami 6-46 masodperc. A Supabase poolere a tetlen kapcsolatot lezarja, es
+    # a kovetkezo iras `psycopg.OperationalError: server closed the connection
+    # unexpectedly`-vel elszall.
+    #
+    # Merve: EZ okozta a 09-04-i es a 09-06-i ingest-bukast -- mindketto UTAN,
+    # hogy az actor mar lefutott es a talalatokat KIFIZETTUK (31 ill. 21
+    # talalat, $0.19 + $0.13). A hiba tehat nem "nem gyujtottunk", hanem
+    # "gyujtottunk, fizettunk, es eldobtuk".
+    #
+    # Mostantol minden DB-muvelet SAJAT, rovid eletu kapcsolatot nyit,
+    # KOZVETLENUL az iras elott. Az Apify-varakozas alatt nincs nyitott
+    # kapcsolat, amit a pooler lezarhatna.
+    for term, loc, search in tervezett:
+        if maradek <= 0:
+            stats["hatralevo"] = len(tervezett) - stats["lekerdezes"]
+            break
+        payload = {
+            "searchStringsArray": [term],
+            "locationQuery": loc,
+            "maxCrawledPlacesPerSearch": min(maradek, search.max_per_search),
+            "language": "hu",
+            "skipClosedPlaces": True,
+        }
+        if search.only_with_website:
+            # Akinek nincs weboldala, azt nem tudjuk feldolgozni -- ne is
+            # fizessunk erte. Az actor forrasnal szuri, nem utana.
+            payload["website"] = "withWebsite"
+        items = apify.run_actor(ACTOR, payload)
+        stats["lekerdezes"] += 1
+        maradek -= len(items)
 
-            # RAW-FIRST: ez a kulon tranzakcio commitol, mielott a ceghez
-            # kapcsolas elkezdodik. Egy kesobbi upsert-hiba sem gorgetheti
-            # vissza a mar kifizetett scraper-talalatokat.
-            nyers_rekordok = []
-            with db.connect() as raw_conn, raw_conn.cursor() as raw_cur:
-                for item in items:
-                    source_url = storage.stable_source_url(
-                        item, "maps", ("placeId", "place_id", "cid"))
-                    raw = dict(item)
-                    raw["_ingest_context"] = {"term": term, "location": loc,
-                                               "engine": engine.key}
-                    source_id, uj_forras = storage.save_source(
-                        raw_cur, engine.key, source_url, raw,
-                        processing_status="discovered")
-                    nyers_rekordok.append((item, source_id, uj_forras))
+        # RAW-FIRST: ez a kulon tranzakcio commitol, mielott a ceghez
+        # kapcsolas elkezdodik. Egy kesobbi upsert-hiba sem gorgetheti
+        # vissza a mar kifizetett scraper-talalatokat.
+        nyers_rekordok = []
+        with db.connect() as raw_conn, raw_conn.cursor() as raw_cur:
+            for item in items:
+                source_url = storage.stable_source_url(
+                    item, "maps", ("placeId", "place_id", "cid"))
+                raw = dict(item)
+                raw["_ingest_context"] = {"term": term, "location": loc,
+                                           "engine": engine.key}
+                source_id, uj_forras = storage.save_source(
+                    raw_cur, engine.key, source_url, raw,
+                    processing_status="discovered")
+                nyers_rekordok.append((item, source_id, uj_forras))
 
+        # A CEGHEZ KAPCSOLAS is sajat, rovid eletu kapcsolatot kap: itt
+        # mar nincs kozben Apify-hivas, tehat a kapcsolat nem all tetlenul.
+        with db.connect() as conn, conn.cursor() as cur:
             for item, source_id, uj_forras in nyers_rekordok:
                 stats["talalat"] += 1
 
@@ -235,7 +253,10 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
                     stats["mar_ismert"] += 1
 
             # A lekerdezes lefutott -- jegyezzuk fel, hogy legkozelebb ne
-            # fizessunk ugyanezert megegyszer.
+            # fizessunk ugyanezert megegyszer. UGYANABBAN a tranzakcioban,
+            # mint a ceghez kapcsolas: ha az elszall, a "mar lefutott"
+            # jelzes se maradjon ott -- kulonben a kovetkezo futas
+            # atugorna ezt a lekerdezest, es a talalatok elvesznenek.
             cur.execute(
                 """
                 insert into source_runs (engine_key, actor, term, location,
