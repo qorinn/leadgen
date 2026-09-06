@@ -127,6 +127,20 @@ def _cmd_ingest_maps(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_ingest_potlas(args: argparse.Namespace) -> int:
+    engine = engines.get(args.engine)
+    print(f"Engine: {engine.label}")
+    stats = maps.potlas(engine, dry=args.dry)
+    if not args.dry and stats["talalat"]:
+        print(f"\n  feldolgozva={stats['talalat']} uj ceg={stats['uj_ceg']} "
+              f"mar ismert={stats['mar_ismert']} "
+              f"kulcs nelkul={stats['kulcs_nelkul']} hibas={stats['hibas']}")
+        if stats["uj_ceg"]:
+            print("\n  Az uj cegek `new` allapotban vannak -> jon az enrich:")
+            print("    ./leadgen.sh enrich")
+    return 0
+
+
 def _cmd_enrich(args: argparse.Namespace) -> int:
     if getattr(args, "reclassify", False):
         pipeline.reclassify_contacts()
@@ -567,6 +581,14 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--force", action="store_true",
                    help="minden lekerdezes ujra fut, meg a mar lefuttatottak is")
     m.set_defaults(func=_cmd_ingest_maps)
+
+    pot = ing_sub.add_parser(
+        "potlas",
+        help="INGYENES: mar letoltott, de ceghez nem kotott talalatok potlasa")
+    pot.add_argument("--engine", default="agency_partner")
+    pot.add_argument("--dry", action="store_true",
+                     help="csak megmutatja, mit potolna -- nem ir")
+    pot.set_defaults(func=_cmd_ingest_potlas)
 
     op = ing_sub.add_parser("ops-pain", help="Profession.hu allashirdetesek")
     op.add_argument("--max-results", type=int, default=50,

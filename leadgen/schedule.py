@@ -123,6 +123,21 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
             "uj cegek a Google Mapsrol (FIZETOS, keret: 50 talalat)"))
 
     out += [
+        # INGYENES, es KOZVETLENUL az `ingest` UTAN a helye.
+        #
+        # Az `ingest` ket tranzakcioban ir: eloszor a nyers talalatok
+        # (`sources`), aztan a ceghez kapcsolas. Ha a masodik elszall -- amire
+        # bizonyitottan van precedens --, a KIFIZETETT nyers adat megmarad, de
+        # ceg nem lesz belole, es semmi nem hozza vissza.
+        #
+        # Merve (2026-09-06): 24 ilyen talalat ragadt be 08-31 es 09-04 kozott.
+        # Mind a 24 valodi, addig ismeretlen ceg volt. Nem hibauzenetkent
+        # latszott, hanem sehogy -- a lanc "ingest hibara futott" sora utan
+        # senki nem tudta, hogy az adat egy resze MEGVAN.
+        #
+        # Ha nincs mit potolni, a lepes egyetlen SELECT utan visszater.
+        Lepes("potlas", ["ingest", "potlas"],
+              "mar kifizetett, de ceghez nem kotott talalatok (INGYENES)"),
         # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.10/nap.
         #
         # MIERT AZ ENRICH ELOTT: a feloldott ceg `new` allapotba kerul, amit az

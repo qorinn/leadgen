@@ -108,6 +108,103 @@ def _upsert_company(cur, item: dict, engine: EngineDef) -> str | None:
     return row["id"] if row else None
 
 
+def potlas(engine: EngineDef, dry: bool = False) -> dict:
+    """A NYERSEN MEGVAN, DE CEGHEZ NEM KOTOTT talalatok potlolagos feldolgozasa.
+
+    ⚠️ MIERT KELL EZ A PARANCS -- EZ NEM ELMELETI ESET.
+
+    Az `ingest` KET szakaszban ir (lasd `ingest()`): eloszor a nyers talalatok
+    mennek a `sources` tablaba SAJAT tranzakcioban ("raw-first"), es csak utana
+    kovetkezik a ceghez kapcsolas egy MASODIK tranzakcioban. Ez szandekos: ha a
+    masodik elszall, a MAR KIFIZETETT nyers adat akkor is megmarad.
+
+    Csakhogy eddig semmi nem hozta vissza. Merve (2026-09-06): 24 talalat
+    ragadt be igy `processing_status='discovered'` allapotban, 2026-08-31 es
+    09-04 kozott -- 24 valodi ceg, egyik sem volt meg a `companies` tablaban,
+    es mind ki volt fizetve. Nem vesztek el, csak senki nem nezett rajuk.
+
+    A `discovered` allapot pontosan ezt jelenti: "nyersen megvan, de meg nem
+    dolgoztuk fel". Az `unmatched` mas -- az azt jelenti, hogy MEGNEZTUK, es
+    nem volt stabil cegazonositoja; azt nem probaljuk ujra.
+
+    A parancs INGYENES: nincs benne egyetlen Apify-hivas sem, a `raw_signal`
+    mezobol dolgozik. Ezert barmikor, kockazat nelkul ujrafuttathato.
+    """
+    stats = {"talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
+             "kulcs_nelkul": 0, "hibas": 0}
+
+    rows = db.query(
+        """
+        select id, raw_signal from sources
+         where company_id is null
+           and source_type = %s
+           and processing_status = 'discovered'
+         order by detected_at
+        """,
+        (engine.key,),
+    )
+    if not rows:
+        print("  Nincs potolando talalat -- minden nyers rekord ceghez van kotve.")
+        return stats
+
+    print(f"  {len(rows)} nyers talalat var feldolgozasra (INGYENES, nincs Apify-hivas)")
+    if dry:
+        for r in rows[:20]:
+            item = r["raw_signal"] or {}
+            print(f"    - {str(item.get('title'))[:44]:<46} {item.get('website') or '-'}")
+        if len(rows) > 20:
+            print(f"    ... es meg {len(rows) - 20}")
+        print("\n  (--dry: semmit nem irtunk)")
+        return stats
+
+    # ⚠️ REKORDONKENT SAJAT TRANZAKCIO. Ugyanaz a lecke, ami miatt ezek a sorok
+    # egyaltalan beragadtak: egyetlen kozos tranzakcioban egy rossz rekord
+    # (vagy egy megszakadt kapcsolat) MAGAVAL VINNE a tobbi 23-at is. Itt
+    # minden sor kulon all vagy bukik, es a hiba nem allitja meg a tobbit.
+    for r in rows:
+        item = r["raw_signal"] or {}
+        stats["talalat"] += 1
+        try:
+            with db.connect() as conn, conn.cursor() as cur:
+                # "Uj ceg volt-e?" -- a `_upsert_company` ezt nem mondja meg,
+                # a ceg `status`-abol pedig NEM vezetheto le (egy ma bekerult,
+                # meg nem enrichelt ceg is `new`). A megbizhato jel a sorok
+                # SZAMA a muvelet elott es utan.
+                cur.execute("select count(*) as n from companies")
+                elotte = cur.fetchone()["n"]
+
+                company_id = _upsert_company(cur, item, engine)
+                if company_id is None:
+                    cur.execute(
+                        """
+                        update sources
+                           set processing_status = 'unmatched',
+                               processing_note = 'nincs stabil cegazonosito'
+                         where id = %s
+                        """,
+                        (r["id"],),
+                    )
+                    stats["kulcs_nelkul"] += 1
+                    print(f"    ⚠ {str(item.get('title'))[:44]:<46} nincs cegazonosito")
+                    continue
+                cur.execute("select count(*) as n from companies")
+                uj_sor = cur.fetchone()["n"] > elotte
+                storage.link_source(cur, r["id"], company_id)
+        except Exception as exc:  # noqa: BLE001
+            stats["hibas"] += 1
+            print(f"    ✗ {str(item.get('title'))[:44]:<46} {type(exc).__name__}: {exc}")
+            continue
+
+        if uj_sor:
+            stats["uj_ceg"] += 1
+            print(f"    ✅ {str(item.get('title'))[:44]:<46} {item.get('website') or '-'}")
+        else:
+            stats["mar_ismert"] += 1
+            print(f"    = {str(item.get('title'))[:44]:<46} (mar ismert)")
+
+    return stats
+
+
 def _mar_lefutott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
     """A mar vegrehajtott (kifejezes, telepules) parosok.
 

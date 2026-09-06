@@ -199,3 +199,72 @@ class TestIngestKapcsolatkezeles:
                     "a kapcsolat tetlenul all a hivas alatt, es a pooler lezarja")
             if behuzas == 0 and sor.strip().startswith("def "):
                 break
+
+
+class TestPotlas:
+    """A ket tranzakcio kozott beragadt, MAR KIFIZETETT talalatok."""
+
+    def test_a_potlas_nem_hiv_apifyt(self):
+        """A potlas a `raw_signal`-bol dolgozik -- MAR KIFIZETETT adatbol.
+
+        Ha valaha Apify-hivas kerulne bele, a "barmikor, kockazat nelkul
+        ujrafuttathato" igeret hallgatolagosan penzt kolteni kezdene, es a
+        napi lancban (ahol minden nap fut) ez eszrevetlen maradna.
+        """
+        import ast
+        import inspect
+
+        from leadgen.sources import maps
+
+        # A KODOT nezzuk, nem a szoveget: a fuggveny docstringje epp azt
+        # magyarazza, hogy NINCS benne Apify-hivas -- egy sima string-kereses
+        # a sajat magyarazatunkon bukna el.
+        fa = ast.parse(inspect.getsource(maps.potlas).lstrip())
+        nevek = {n.id for n in ast.walk(fa) if isinstance(n, ast.Name)}
+        nevek |= {n.attr for n in ast.walk(fa) if isinstance(n, ast.Attribute)}
+        assert "apify" not in {n.lower() for n in nevek}, \
+            "a potlas Apifyt hiv -- pedig mar kifizetett adatbol kell dolgoznia"
+
+    def test_rekordonkent_kulon_tranzakcio(self):
+        """Egy rossz rekord NEM viheti magaval a tobbit.
+
+        Pontosan ez a hiba ejtette csapdaba az eredeti 24 talalatot: egyetlen
+        kozos tranzakcioban egy megszakadt kapcsolat mind a 24-et elvitte.
+        Ha a potlas ugyanezt a mintat hasznalna, a javitas ugyanugy bukna,
+        mint amit javitani hivatott.
+        """
+        import inspect
+        import re
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps.potlas)
+        # A `db.connect()` a rekord-ciklus TORZSEBEN legyen, ne folotte.
+        sorok = [s for s in forras.split("\n")
+                 if s.strip() and not s.lstrip().startswith("#")]
+        ciklus = next(i for i, s in enumerate(sorok)
+                      if re.match(r"\s*for r in rows:", s))
+        conn = next(i for i, s in enumerate(sorok) if "db.connect()" in s)
+        assert conn > ciklus, \
+            "a potlas egyetlen tranzakcioban dolgozza fel az osszes rekordot"
+
+    def test_az_unmatched_rekordot_nem_probaljuk_ujra(self):
+        """A `discovered` = "meg nem neztuk meg"; az `unmatched` = "megneztuk,
+        es nincs stabil cegazonositoja". Utobbit ujraprobalni minden nap
+        ugyanazt az eredmenyt adna, csak zajt csinalna a naploban."""
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps.potlas)
+        assert "processing_status = 'discovered'" in forras
+
+
+def test_a_potlas_a_lancban_az_ingest_utan_van():
+    """A sorrend load-bearing: a potlas azt szedi ossze, amit az AZNAPI
+    `ingest` felig irt ki. Elotte futva egy nappal lemaradna."""
+    from leadgen import schedule
+
+    nevek = [l.nev for l in schedule.lepesek()]
+    assert nevek.index("potlas") == nevek.index("ingest") + 1
+    assert nevek.index("potlas") < nevek.index("enrich")
