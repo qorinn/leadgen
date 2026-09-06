@@ -294,6 +294,28 @@ def test_a_plist_path_ja_tartalmazza_a_homebrew_utat():
         assert kell in path
 
 
+def test_a_lancot_caffeinate_inditja():
+    """A gep ne aludjon el a lanc ALATT.
+
+    ELES BUKAS (2026-09-06): akkumulatoron a `pmset` `sleep 1` beallitasa
+    miatt a gep a lanc indulasa utan 1 masodperccel elaludt, es csak
+    ~16 percenkent ebredt fel par masodpercre. A lanc igy 2,5 oran at
+    darabokban futott, es minden alvas eldobta a nyitott halozati
+    kapcsolatokat -- ez okozta az `ingest` nyolc napos bukasat, harom
+    kulonbozo hibauzenettel (RemoteProtocolError, ReadTimeout, "server
+    closed the connection unexpectedly").
+
+    Egy FUTO folyamat magatol nem tartja ebren a gepet; ehhez macOS-en
+    teljesitmeny-assertion kell, amit a `caffeinate` tart fenn.
+    """
+    argv = schedule._plist_dict()["ProgramArguments"]
+    assert argv[0] == "/usr/bin/caffeinate", \
+        "a lancot nem `caffeinate` inditja -- a gep elalszik futas kozben"
+    assert "-i" in argv[:2], \
+        "a `-i` nelkul a `caffeinate` a fedel lecsukasat is felulirna"
+    assert argv[-1] == "daily" and argv[-2].endswith("leadgen.sh")
+
+
 def test_a_plist_naploz():
     """launchd-kimenet naplo nelkul elveszik -- egy nem futo lancnal ez az
     elso hely, ahova nezni kell."""

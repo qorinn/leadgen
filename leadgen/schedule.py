@@ -377,7 +377,30 @@ def _plist_dict() -> dict:
     """
     return {
         "Label": LABEL,
+        # ⚠️ A `caffeinate -i` NEM ELHAGYHATO.
+        #
+        # A gep akkumulatoron 1 perc tetlenseg utan elalszik (`pmset -g custom`:
+        # `sleep 1`). Egy futo folyamat ezt NEM akadalyozza meg -- macOS-en
+        # ehhez teljesitmeny-assertion kell, amit a `caffeinate` tart fenn.
+        #
+        # Enelkul a napi lanc DARABOKBAN fut. Merve (2026-09-06, pmset naplo):
+        #
+        #   07:40:01  Sleep      <- a gep elalszik, AMIKOR a lanc indul
+        #   07:56:37  DarkWake   <- 16 perc mulva par masodpercre felebred
+        #   07:56:39  Sleep      <- es azonnal vissza
+        #   ... igy tovabb 10:08-ig
+        #
+        # A lanc ezert tartott 2,5 orat -- nem lassu volt, hanem felfuggesztve.
+        # Es ezert szakadtak meg a halozati kapcsolatok: minden alvas eldobta
+        # a nyitott Apify- es Supabase-kapcsolatokat. Ez okozta az `ingest`
+        # nyolc napon at tarto bukasat (RemoteProtocolError, ReadTimeout,
+        # "server closed the connection unexpectedly") -- harom kulonbozo
+        # hibauzenet, EGY kozos ok.
+        #
+        # `-i`: csak a TETLENSEGI alvast tiltja. A fedel lecsukasa tovabbra is
+        # elaltatja a gepet -- nem vesszuk el a felhasznalotol az iranyitast.
         "ProgramArguments": [
+            "/usr/bin/caffeinate", "-i",
             str(config.BASE / "leadgen.sh"), "daily",
         ],
         "WorkingDirectory": str(config.BASE),

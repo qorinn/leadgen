@@ -942,6 +942,13 @@ Az `install` **nem indít el semmit azonnal** — az első futás másnap reggel
 
 Ha a géped 7:30-kor alszik, a futás **nem marad el**: felébredés után bepótolja.
 
+**A lánc ébren tartja a gépet, amíg fut.** Enélkül a Mac akkumulátoron
+percekkel a lánc indulása után elaludt, és a futás órákra darabokban
+folytatódott — közben minden hálózati kapcsolat elszakadt. Ez most meg van
+oldva (`caffeinate`), és **nem érinti a képernyőt**: az ugyanúgy elsötétül, mint
+eddig, és a fedél lecsukása továbbra is elaltatja a gépet. Ha reggel 7:30-kor
+csukva a laptop, a lánc a felnyitás után indul el.
+
 **Ugyanez böngészőből.** A `./leadgen.sh ui` **Beállítások → Ütemezés** füle
 mutatja, telepítve és betöltve van-e a lánc, mikor indul, és a
 `leadgen_daily.log` utolsó sorait. Telepítés/eltávolítás gombbal, mindkettő
