@@ -45,6 +45,14 @@ mutatja, hogy fogy a sor:
 | `ingest maps --dry` | megmutatja, mit keresne — **nem költ** |
 | `ingest maps --force` | a már lefuttatott lekérdezéseket is újra futtatja |
 | `ingest maps --refresh-days 60` | ennyi napnál régebbi lekérdezés futhat újra (0 = soha) |
+| `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan találatok pótlása |
+| `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |
+
+> **Mi az a `potlas`?** Az `ingest` két lépésben ment: előbb a nyers találatot,
+> aztán a céget. Ha a második lépés elszáll (megszakadt kapcsolat), a **kifizetett**
+> nyers adat megmarad, de cég nem lesz belőle. A `potlas` ezeket szedi össze —
+> nem tölt le semmit újra, tehát **nem kerül pénzbe**, és bármikor újrafuttatható.
+> A napi lánc automatikusan lefuttatja az `ingest` után.
 
 > **Az `ingest` folytatólagos.** Megjegyzi, melyik (kifejezés + település) párost
 > futtatta már le, és legközelebb a következővel folytatja. Ha a `--max-results`

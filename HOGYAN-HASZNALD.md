@@ -1094,7 +1094,7 @@ funkció ezen a listán.
 | `NINCS ILYEN CEG` az importnál | a sor nem párosítható | töltsd ki a `company_id` vagy a `normalized_domain` oszlopot |
 | `nincs letoltott oldal` a 8.3-nál | a cég weboldala még nincs feldolgozva | `./leadgen.sh enrich` |
 | `EMAIL_VALIDATION=full, de nincs REOON_API_KEY` | hiányzik a kulcs | csak az ingyenes szűrő fut, a küldés megy |
-| `A(z) ingest lepes hibara futott` a napi naplóban | nem jöttek be új cégek aznap | ha **2 napon át egymás után** ismétlődik, a rendszer 2026-09-04 óta **magától riaszt** — nézd meg: `./leadgen.sh report` |
+| `A(z) ingest lepes hibara futott` a napi naplóban | nem jöttek be új cégek aznap | ha **2 napon át egymás után** ismétlődik, a rendszer 2026-09-04 óta **magától riaszt** — nézd meg: `./leadgen.sh report`. Az aznapi találatok egy része ilyenkor is megvan: `./leadgen.sh ingest potlas` (ingyenes) |
 | riasztás: „a(z) `X` lépés N×-szer egymás után hibára futott" | egy napi lánc-lépés (pl. `ingest`) 2+ napja folyamatosan bukik | nézd meg a naplót: `cold-email-starter/data/leadgen_daily.log` — a hiba oka ott van a végén |
 | egy cím visszapattant, ami nem is tűnt valódinak | egy régebbi feldolgozás rossz helyről (pl. egy űrlap-mezőből) olvasta ki a címet | `./leadgen.sh review --reject <domain>` (ha volt aktív megkeresés), majd `enrich --redo <domain>` és `enrich` |
 

@@ -185,6 +185,12 @@ KATALOGUS: tuple[Parancs, ...] = (
         apify=True, apify_darab_parametere="max_results",
     ),
     Parancs(
+        "ingest-potlas", "Kifizetett, feldolgozatlan talalatok",
+        "Mar letoltott (es kifizetett), de ceghez nem kotott Maps-talalatok "
+        "potlolagos feldolgozasa. INGYENES: nincs benne uj scraper-futas.",
+        ("ingest", "potlas"), (),
+    ),
+    Parancs(
         "ingest-ops-pain", "Uj cegek: Profession.hu",
         "Allashirdetesekbol szarmazo cegek betoltese.",
         ("ingest", "ops-pain"), (_MAX_RESULTS,),
@@ -216,6 +222,7 @@ _KULCS_SZERINT = {p.kulcs: p for p in KATALOGUS}
 # katalogusban -- csak parancssorbol indithato.
 LANC_LEPES_JOB_KULCS = {
     "ingest": "ingest-maps",
+    "potlas": "ingest-potlas",
     "resolve-domains": "resolve-domains",
     "enrich": "enrich",
     "qualify": "qualify",
