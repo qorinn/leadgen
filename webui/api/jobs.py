@@ -235,6 +235,7 @@ _KULCS_SZERINT = {p.kulcs: p for p in KATALOGUS}
 # katalogusban -- csak parancssorbol indithato.
 LANC_LEPES_JOB_KULCS = {
     "ingest": "ingest-maps",
+    "ingest-ops-pain": "ingest-ops-pain",
     "potlas": "ingest-potlas",
     "resolve-domains": "resolve-domains",
     "enrich": "enrich",

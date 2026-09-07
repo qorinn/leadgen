@@ -265,7 +265,10 @@ def test_a_potlas_a_lancban_az_ingest_utan_van():
     from leadgen import schedule
 
     nevek = [l.nev for l in schedule.lepesek()]
-    assert nevek.index("potlas") == nevek.index("ingest") + 1
+    # A gyujto lepesek UTAN, de a feldolgozas ELOTT. (Kozvetlen szomszedsagot
+    # nem koveteljuk meg: 2026-09-07 ota az `ingest-ops-pain` is a gyujto
+    # blokkban van, es oda tovabbi forrasok is kerulhetnek.)
+    assert nevek.index("potlas") > nevek.index("ingest")
     assert nevek.index("potlas") < nevek.index("enrich")
 
 

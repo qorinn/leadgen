@@ -391,9 +391,10 @@ OPS_PAIN = EngineDef(
     campaign="ops_pain",
     best_offer="webapp",
     base_score=40,          # a terv legerosebb engine-je
-    # ⚠️ KIKAPCSOLVA, amig a 10. szakasz AI-classifiere es a sablonok
-    # el nem keszulnek. A forras (ingest) enelkul is futtathato.
-    enabled=False,
+    # BEKAPCSOLVA 2026-09-07: a sablonok elkeszultek (a felhasznalo atirta
+    # mind a harmat), es a kampany bekerult a `contract.APPROVED_CAMPAIGNS`-be.
+    # A `score` AI-utvonala mar korabban is minositette ezeket a cegeket.
+    enabled=True,
     qualifier=Qualifier(
         require_any=_OPS_PAIN_REQUIRE,
         exclude_hard=_OPS_PAIN_EXCLUDE,

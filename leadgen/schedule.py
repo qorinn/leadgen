@@ -124,6 +124,24 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
             "ingest", ["ingest", "maps", "--max-results", "50"],
             "uj cegek a Google Mapsrol (FIZETOS, keret: 50 talalat)"))
 
+        # FIZETOS LEPES: Profession.hu allashirdetesek (`ops_pain` engine).
+        #
+        # 2026-09-07-en kerult a lancba, a kampany elesitesevel egyutt. Addig
+        # a forras csak kezzel volt futtathato -- ami azt jelentette, hogy az
+        # `ops_pain` utanpotlasa megallt, amint valaki elfelejtette elinditani.
+        #
+        # ⚠️ A `--resolve-maps` SZANDEKOSAN NINCS ITT. A domain-feloldas a
+        # 3. lepes (`resolve-domains`) dolga, sajat kolteskerettel: ha az
+        # ingest is feloldana, ket helyen kolthetnenk ugyanarra, es a napi
+        # keret kiszamithatatlanna valna. A domain nelkul bekerult ceg
+        # `error` allapotban var -- nem vesz el.
+        #
+        # A `--refresh-days 1` alapertelmezes miatt ugyanaz a kereses naponta
+        # legfeljebb egyszer fut.
+        out.append(Lepes(
+            "ingest-ops-pain", ["ingest", "ops-pain", "--max-results", "30"],
+            "uj allashirdetesek a Profession.hu-rol (FIZETOS, keret: 30)"))
+
     out += [
         # INGYENES, es KOZVETLENUL az `ingest` UTAN a helye.
         #

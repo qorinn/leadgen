@@ -75,16 +75,29 @@ class TestEngineDefinicio:
     def test_az_ops_pain_letezik(self):
         assert "ops_pain" in engines.ALL_ENGINES
 
-    def test_alapbol_KI_van_kapcsolva(self):
-        """A minosites nelkul (10. szakasz) nem szabad leadet kiadni belole.
+    def test_be_van_kapcsolva(self):
+        """BEKAPCSOLVA 2026-09-07.
 
-        Ha ez valaha `True` lenne a sablonok es az AI-classifier elott, a
-        hirdetesekbol azonnal kimenne level -- minosites nelkul."""
-        assert engines.ALL_ENGINES["ops_pain"].enabled is False
+        A kapcsolo addig allt `False`-on, amig harom dolog hianyzott: az
+        AI-minosites (10. szakasz), a sablonok atirasa, es a kampany
+        felvetele a `contract.APPROVED_CAMPAIGNS`-be. Mindharom megvan.
 
-    def test_a_kikapcsolt_engine_qualifyra_hibat_dob(self):
+        A tesztsor SZANDEKOSAN rogziti az allapotot mindket iranyban: ha
+        valaki visszakapcsolja, azt is kimondott dontesnek kell lennie, nem
+        egy `engines.py` sor mellekhatasanak.
+        """
+        assert engines.ALL_ENGINES["ops_pain"].enabled is True
+
+    def test_a_KIKAPCSOLT_engine_qualifyra_hibat_dob(self):
+        """A `get()` kapuja tovabbra is el -- a `field_service` a peldany.
+
+        (2026-09-07-ig itt az `ops_pain` allt; az azota bekapcsolt. A teszt
+        targya nem a konkret engine, hanem hogy egy kikapcsolt definicio ne
+        tudjon eszrevetlenul leadet termelni.)
+        """
+        assert engines.ALL_ENGINES["field_service"].enabled is False
         with pytest.raises(SystemExit):
-            engines.get("ops_pain")
+            engines.get("field_service")
 
     def test_a_kizaras_NEM_versenytarsat_jelent(self):
         """Egy 'programozo' pozíciót hirdeto ceg nem versenytars, csak nem
