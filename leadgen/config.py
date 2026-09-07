@@ -179,6 +179,24 @@ WEBSHOP_REVENUE_MIN_HUF = float(os.environ.get("WEBSHOP_REVENUE_MIN_HUF", "30000
 # ─── Forrasok (9. szakasztol) ──────────────────────────────────────────────
 APIFY_TOKEN = os.environ.get("APIFY_TOKEN", "").strip()
 
+# MELYIK Apify actor hozza a Google Maps talalatokat.
+#
+# UGYANAZ A MINTA, MINT AZ LLM_BULK_MODEL-NEL: actort valtani = EZT AZ EGY
+# SORT atirni a .env-ben. A hivo kod (maps.py `ingest`) nem valtozik -- az
+# actoronkenti kulonbseget (milyen payload megy be, milyen mezonev jon
+# vissza, mennyibe kerul) a `maps.ACTOROK` tablazat irja le.
+#
+# MERVE 2026-09-06 (bake-off, ugyanaz a lekerdezes 8 actorral, Pecs):
+#   compass/crawler-google-places   $0.00601/hely   20/20 pecsi, 20/20 web
+#   kaix/google-maps-places-scraper $0.00009/hely   19/20 pecsi, 18/20 web
+# A ket adathalmaz 17 cegben fedte egymast a 21-bol, es a kaix hozott egy
+# olyat, amit a compass nem talalt. A compass 67x dragabb ugyanazert.
+#
+# A compass NINCS TOROLVE: nagysagrendekkel tobb felhasznaloja van (36 ezer
+# vs 205 havonta), tehat ha a kaix kiesik, ez az egy sor visszakapcsolja.
+MAPS_ACTOR = os.environ.get(
+    "MAPS_ACTOR", "kaix/google-maps-places-scraper").strip()
+
 # ─── Helyi konyvtarak ──────────────────────────────────────────────────────
 # A nyers HTML azert marad meg, hogy az evidence grounding (10. szakasz)
 # utolag is ellenorizheto legyen. .gitignore kizarja.

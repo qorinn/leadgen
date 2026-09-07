@@ -67,19 +67,58 @@ _POLL_MIN, _POLL_MAX = 3.0, 15.0
 _KESZ = {"SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT", "TIMING-OUT"}
 
 
+# A LETOLTES ujraprobalasai. Ez a hivas hozza el azt az adatot, AMIT MAR
+# KIFIZETTUNK -- egy pillanatnyi halozati zavar itt a legdragabb.
+_LETOLTES_KISERLET = 3
+
+
 def dataset_items(dataset_id: str, limit: int = 1000) -> list[dict[str, Any]]:
     """Egy mar lefutott Apify-futas eredmenye. KULON FUGGVENY, mert ezzel
     lehet UTOLAG elhozni egy olyan futas adatait, amirol a halozat leszakadt --
-    a futasert ugyanis MAR FIZETTUNK."""
-    with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
-        r = c.get(f"{API}/datasets/{dataset_id}/items",
-                  headers=_headers(), params={"clean": "true", "limit": limit})
-    if r.status_code >= 300:
-        raise ApifyError(f"dataset {dataset_id} -> HTTP {r.status_code}: {r.text[:300]}")
-    items = r.json()
-    if not isinstance(items, list):
-        raise ApifyError(f"dataset {dataset_id}: varatlan valasz-formatum: {type(items)}")
-    return items
+    a futasert ugyanis MAR FIZETTUNK.
+
+    ⚠️ MIERT VAN ITT UJRAPROBALAS (2026-09-07):
+
+    Az INDITAS harom kiserletet kapott, a LETOLTES egyet sem -- pedig ez a
+    ket hivas nem egyenrangu. Az inditas elott meg nem fizettunk semmit; a
+    letoltes elott MAR IGEN. Egy elszallt letoltes tehat nem "kesobb ujra
+    megprobaljuk", hanem "kifizettuk es eldobtuk".
+
+    Elesben merve: a napi lanc `ingest` lepese egyetlen
+    `_ssl.c:993: The handshake operation timed out` miatt bukott el, es 15
+    mar kifizetett szegedi ceg maradt a datasetben. A hibauzenet meg ki is
+    irta, hogy az adat elhozhato -- csak epp semmi nem hozta el.
+    """
+    utolso = ""
+    for kiserlet in range(_LETOLTES_KISERLET):
+        if kiserlet:
+            time.sleep(2 * kiserlet)
+        try:
+            with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
+                r = c.get(f"{API}/datasets/{dataset_id}/items",
+                          headers=_headers(),
+                          params={"clean": "true", "limit": limit})
+        except httpx.HTTPError as exc:
+            # HALOZATI zavar -- ujraprobalhato.
+            utolso = f"{type(exc).__name__}: {exc}"
+            continue
+
+        if r.status_code >= 300:
+            # HTTP-hibat NEM probalunk ujra: az nem halozati zavar, hanem a
+            # keres maga rossz (nincs ilyen dataset, rossz kulcs).
+            raise ApifyError(
+                f"dataset {dataset_id} -> HTTP {r.status_code}: {r.text[:300]}")
+
+        items = r.json()
+        if not isinstance(items, list):
+            raise ApifyError(
+                f"dataset {dataset_id}: varatlan valasz-formatum: {type(items)}")
+        return items
+
+    raise ApifyError(
+        f"dataset {dataset_id}: a letoltes {_LETOLTES_KISERLET} probalkozas "
+        f"utan sem sikerult. Utolso hiba: {utolso}\n"
+        f"  MAR FIZETTUNK erte -- potolhato: ./leadgen.sh ingest potlas")
 
 
 # Ennyiszer probaljuk meg elinditani a futast. Az INDITAS egyetlen rovid
@@ -91,40 +130,76 @@ _INDITAS_KISERLET = 3
 # ujraprobalas elott (lasd `_friss_futas`).
 _FRISS_FUTAS_MP = 180
 
+# Ennyiszer kerdezzuk meg, elindult-e mar egy futas. Ez az ellenorzes akkor
+# fut, amikor a halozat EPP most mondta fel a szolgalatot -- egy probalkozas
+# tehat pont a legrosszabb pillanatban donteni.
+_FRISS_FUTAS_KISERLET = 3
+
+
+class NemTudjuk(RuntimeError):
+    """Nem derult ki, elindult-e mar egy futas.
+
+    ⚠️ EZ NEM AZ, HOGY "nincs futas". Ez azt jelenti, hogy MEG SEM TUDTUK
+    KERDEZNI -- ugyanaz a halozati zavar, ami miatt egyaltalan ujraprobalunk.
+
+    Miert kell kulon: a `_friss_futas` korabban ilyenkor `None`-t adott,
+    vagyis "nincs mit orokbe fogadni, indits ujat". De pont akkor NEM
+    mukodik ez az ellenorzes, amikor a legnagyobb szukseg lenne ra -- es
+    olyankor indit duplikatumot.
+    """
+
 
 def _friss_futas(actor: str) -> dict | None:
     """A legutobbi, EPP MOST inditott futas -- ha van ilyen.
 
-    MIERT KELL EZ AZ UJRAPROBALAS ELE: a `RemoteProtocolError` azt jelenti,
-    hogy a szerver valasz nelkul bontotta a kapcsolatot -- de a kerest MAR
-    FELDOLGOZHATTA. Ha vakon ujrainditanank, ket futast fizetnenk ki
-    ugyanazert az adatert.
+    Visszateres:
+        dict  -- van friss futas, orokbe fogadhato
+        None  -- BIZTOSAN nincs (megkerdeztuk, a valasz ez volt)
+        `NemTudjuk` kivetel -- nem sikerult megkerdezni
 
-    Ezert ujraprobalas elott megnezzuk, van-e frissen inditott futas. Ha
-    igen, azt "orokbe fogadjuk" ahelyett, hogy ujat inditanank.
+    MIERT KELL EZ AZ UJRAPROBALAS ELE: a `RemoteProtocolError` (vagy egy
+    `ReadTimeout`) azt jelenti, hogy nem kaptunk valaszt -- de a szerver a
+    kerest MAR FELDOLGOZHATTA. Ha vakon ujrainditanank, ket futast fizetnenk
+    ki ugyanazert az adatert, es az egyikrol nem is tudnank.
+
+    ELES ESET (2026-09-07): pontosan ez tortent. Az `ingest` elinditotta a
+    szegedi kereset, a valasz nem ert vissza, ez az ellenorzes szinten
+    halozati hibara futott -> `None` -> a kod ujat inditott. Vegul harom
+    futast fizettunk ki, es egyet hasznaltunk; 15 ceg egy arva datasetben
+    maradt.
     """
-    try:
-        with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
-            r = c.get(f"{API}/acts/{actor.replace('/', '~')}/runs",
-                      headers=_headers(), params={"limit": 1, "desc": "true"})
+    utolso = ""
+    for kiserlet in range(_FRISS_FUTAS_KISERLET):
+        if kiserlet:
+            time.sleep(2 * kiserlet)
+        try:
+            with httpx.Client(timeout=_HTTP_TIMEOUT) as c:
+                r = c.get(f"{API}/acts/{actor.replace('/', '~')}/runs",
+                          headers=_headers(), params={"limit": 1, "desc": "true"})
+        except httpx.HTTPError as exc:
+            utolso = f"{type(exc).__name__}: {exc}"
+            continue
         if r.status_code >= 300:
-            return None
-        elemek = ((r.json() or {}).get("data") or {}).get("items") or []
-    except httpx.HTTPError:
-        return None
-    if not elemek:
-        return None
+            utolso = f"HTTP {r.status_code}"
+            continue
 
-    futas = elemek[0]
-    indult = futas.get("startedAt") or ""
-    try:
-        ts = dt.datetime.fromisoformat(indult.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    kora = (dt.datetime.now(dt.timezone.utc) - ts).total_seconds()
-    if kora > _FRISS_FUTAS_MP:
-        return None            # regi futas, nem a mostani kiserletunk
-    return futas
+        elemek = ((r.json() or {}).get("data") or {}).get("items") or []
+        if not elemek:
+            return None        # megkerdeztuk: BIZTOSAN nincs futas
+
+        futas = elemek[0]
+        indult = futas.get("startedAt") or ""
+        try:
+            ts = dt.datetime.fromisoformat(indult.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        kora = (dt.datetime.now(dt.timezone.utc) - ts).total_seconds()
+        if kora > _FRISS_FUTAS_MP:
+            return None        # regi futas, nem a mostani kiserletunk
+        return futas
+
+    raise NemTudjuk(
+        f"nem sikerult megkerdezni, van-e mar futo {actor} futas: {utolso}")
 
 
 def _inditas_ujraprobalva(actor: str, payload: dict, verbose: bool = True) -> dict:
@@ -145,7 +220,24 @@ def _inditas_ujraprobalva(actor: str, payload: dict, verbose: bool = True) -> di
         if kiserlet:
             # Hatha az elozo kiserles MEGIS elindult egy futast: ne fizessunk
             # ketszer ugyanazert (lasd `_friss_futas` docstringjet).
-            meglevo = _friss_futas(actor)
+            try:
+                meglevo = _friss_futas(actor)
+            except NemTudjuk as exc:
+                # ⚠️ ITT NEM INDITUNK UJAT. Ket rossz kimenetel kozul kell
+                # valasztani, es ez a kisebbik:
+                #
+                #   uj futas inditasa -> ha kozben az elozo MEGIS elindult,
+                #       ketszer fizetunk, es az egyik futas adata arvan marad
+                #       (2026-09-07: pontosan ez tortent, 15 ceggel).
+                #   megallas         -> ez a kereses ma kimarad, DE a mar
+                #       elindult futas adata megmarad, es az `ingest potlas`
+                #       kesobb behozza. Semmi nem vesz el.
+                raise ApifyError(
+                    f"{actor}: az inditas nem valaszolt, es azt sem sikerult "
+                    f"megallapitani, elindult-e ({exc}).\n"
+                    f"  NEM inditunk ujat, hogy ne fizessunk ketszer. Ha kozben "
+                    f"elindult egy futas, az adata megvan:\n"
+                    f"    ./leadgen.sh ingest potlas") from exc
             if meglevo:
                 if verbose:
                     print(f"  (az elozo inditas megis sikerult -- "
@@ -176,7 +268,8 @@ def _inditas_ujraprobalva(actor: str, payload: dict, verbose: bool = True) -> di
 
 
 def run_actor(actor: str, payload: dict, timeout: int = 900,
-              verbose: bool = True) -> list[dict[str, Any]]:
+              verbose: bool = True,
+              run_indult: Any = None) -> list[dict[str, Any]]:
     """Actor futtatasa es a dataset visszaadasa.
 
     Az actor azonositoja `felhasznalo~actor-nev` alakban kell (a `/` helyett `~`).
@@ -226,6 +319,26 @@ def run_actor(actor: str, payload: dict, timeout: int = 900,
     if verbose:
         print(f"  futas elindult {nyom}")
 
+    # ⚠️ A FELJEGYZES ITT VAN, ES NEM A SIKERES LETOLTES UTAN.
+    #
+    # Ez a pillanat a "mostantol fizetunk" pillanata. Ha a feljegyzes a
+    # letoltes utan lenne, pont azok a futasok maradnanak ki, amikert
+    # fizettunk, de az adatot nem kaptuk meg -- vagyis pont amiert az egesz
+    # nyilvantartas letezik (lasd a 018-as migraciot).
+    #
+    # A hivo felelossege, hogy a sikeres feldolgozas utan `imported`-ra
+    # allitsa. Ami feljegyezve van, de nem importalt, azt az
+    # `ingest potlas` hozza be -- ujra fizetes nelkul.
+    if run_indult is not None:
+        try:
+            run_indult(run_id, dataset_id)
+        except Exception as exc:  # noqa: BLE001
+            # A nyilvantartas hibaja SOSEM allithatja meg a futast: az adat
+            # megszerzese a fontosabb. De hangosan szoljunk rola.
+            if verbose:
+                print(f"  (a futas feljegyzese nem sikerult: "
+                      f"{type(exc).__name__}: {exc})")
+
     # ── 2. Az allapot LEKERDEZESE, amig vegallapotba nem er ──────────────
     varakozas = _POLL_MIN
     statusz = futas.get("status") or "READY"
@@ -263,7 +376,12 @@ def run_actor(actor: str, payload: dict, timeout: int = 900,
 
     if verbose:
         after = usage()["used_usd"]
+        # :.5f es nem :.4f -- egy olcso actornal (a kaix $0.00008/talalat)
+        # egy valodi, ~$0.002-es futas "$0.0000"-kent latszott, vagyis a
+        # koltsegkiiras pont ott lett hasznalhatatlan, ahol a lenyeg van.
+        # (Az Apify esemeny-alapu dijai kesve konyvelodnek, tehat ez a
+        # kulonbseg akkor is lehet nulla, ha a futas kerult valamibe.)
         print(f"  -> {len(items)} talalat, {time.monotonic() - started:.0f} mp, "
-              f"koltseg ~${after - (before or 0):.4f} "
+              f"koltseg ~${after - (before or 0):.5f} "
               f"(havi osszesen ${after:.4f})")
     return items

@@ -501,6 +501,45 @@ A DB-ben jelenleg **0 cégnek van adószáma**, ezért a pénzügyi import
 párosítása `company_id → adószám → domain` sorrendben megy; **cégnév szerint
 szándékosan soha**, mert egy téves névegyezés rossz céghez írna árbevételt.
 
+**A Google Maps actor cserélhető, és az ára nagyságrendekkel különbözik.**
+A [leadgen/sources/maps.py](leadgen/sources/maps.py) `ACTOROK` táblázata írja
+le, melyik actor milyen bemenetet kér és milyen mezőneveken válaszol; a
+választás a `.env` `MAPS_ACTOR` sorából jön — **ugyanaz a minta, mint az
+`LLM_BULK_MODEL`-nél, és a hívó kód nem változik**. Bake-off 2026-09-06,
+nyolc actor ugyanazzal a lekérdezéssel: a `compass/crawler-google-places`
+$0,006/hely, a `kaix/google-maps-places-scraper` $0,00008/hely — **75-szörös
+különbség lényegében ugyanazért az adatért** (21 pécsi ügynökségből a compass
+20-at, a kaix 17-et hozott, és a kaix talált egy olyat is, amit a compass
+nem). A compass **szándékosan bent maradt**: 36 ezer havi felhasználója van a
+kaix 205-ével szemben.
+
+Három dolog, ami ebből nem látszik egyetlen fájlból:
+
+- **A `compass` külön díjat kér minden szűrőért** (+$0,001/találat), és a
+  `skipClosedPlaces` is szűrőnek számít. Mérve ugyanazon a lekérdezésen: 20
+  hely szűrőkkel $0,1202, szűrők nélkül $0,0802 — a szűrő nélküli halmazban
+  mindössze 2 volt weboldal nélkül, 0 pedig zárva. Az `only_with_website`
+  ezért **költség-kapcsoló, nem adatminőségi szabály**, és a `kaix`-nál nincs
+  is hatása (ott a weboldal nélküli cég `status='error'` + `domain_missing`
+  címkével kerül a polcra, nem vész el).
+- **A `_mar_lefutott` szándékosan nem szűr az éppen aktív actorra.** Ha
+  szűrne, egy actorváltás után minden korábbi lekérdezés újra lefutna, és újra
+  kifizetnénk ugyanazokat a cégeket — pont az ellen a hiba ellen készült a
+  `source_runs` tábla. Szándékos újrajárásra a `--force` van. Tesztsor őrzi.
+- **A `sources` dedup-kulcsa actoronként más lehet** (a compass a Maps
+  `url`-jét adja, a kaixnak nincs `url` mezője, tehát `maps:<placeId>` lesz
+  belőle), ezért ugyanaz a hely két nyers rekordot kaphat. A `stats['uj_ceg']`
+  emiatt **nem a nyers rekord újdonságából** számol, hanem az
+  `_upsert_company` visszatérési értékéből — különben az actorváltás utáni
+  első futás minden ismert céget „újként" jelentene.
+
+A `kaix` mezőleképezésének egyetlen csapdája: az iparág a
+`googleMapsTypeLabel`, **nem** a `primaryTypeDisplayName` — utóbbi a mérésben
+többnyire „Szolgáltatások" volt, vagyis nulla információ. A `MapsSearch`
+`radius_km` mezője csak a sugár szerint kereső actoroknál számít; a kaix
+alapértelmezett 50 km-e a pécsi keresést Kaposvárig és Horvátországig
+elvitte (20 találatból 13 volt pécsi), 10 km-rel 19/20 lett.
+
 **A domain lock adatbázis-szinten él:** részleges UNIQUE index az
 `outreach (company_id) WHERE status IN ('queued','sent')` feltétellel. A küldő ezt
 nem tudja kifejezni (`build_plan` email szerint kulcsol), ezért itt kell kikényszeríteni.

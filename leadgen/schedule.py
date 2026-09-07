@@ -116,8 +116,10 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
     out: list[Lepes] = []
 
     if not skip_ingest:
-        # FIZETOS LEPES (~$0.005/talalat). A `--max-results` a koltsegfek:
-        # egy elszabadult ciklus igy sem tud tobb szazat elkolteni egy nap.
+        # FIZETOS LEPES. A `--max-results` a koltsegfek: egy elszabadult
+        # ciklus igy sem tud tobb szazat elkolteni egy nap. A talalat ARA az
+        # actortol fugg (`.env` -> MAPS_ACTOR) -- az aktualis szamot a
+        # `pricing.APIFY_MAPS_ARAK` tartja, ide szandekosan nem masoljuk be.
         out.append(Lepes(
             "ingest", ["ingest", "maps", "--max-results", "50"],
             "uj cegek a Google Mapsrol (FIZETOS, keret: 50 talalat)"))

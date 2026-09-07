@@ -311,3 +311,109 @@ def test_a_HTTP_hibat_nem_probaljuk_ujra(_token, monkeypatch):
     with pytest.raises(apify.ApifyError):
         apify._inditas_ujraprobalva("teszt/actor", {}, verbose=False)
     assert post_hivasok["n"] == 1, "HTTP-hibat NEM szabad ujraprobalni"
+
+
+class TestKifizetettAdatVedelme:
+    """Amit MAR KIFIZETTUNK, azt egy halozati zavar nem dobhatja el.
+
+    Mindharom szabaly ugyanabbol az eles reggelbol szarmazik (2026-09-07):
+    harom Apify-futast fizettunk ki, egyet hasznaltunk, es 15 ceg egy arva
+    datasetben maradt.
+    """
+
+    def test_a_letoltes_ujraprobal(self):
+        """Az INDITAS harom kiserletet kapott, a LETOLTES egyet sem.
+
+        Ez a ket hivas nem egyenrangu: az inditas elott meg nem fizettunk,
+        a letoltes elott MAR IGEN. Egy elszallt letoltes tehat nem "kesobb
+        ujra", hanem "kifizettuk es eldobtuk".
+        """
+        from leadgen.sources import apify
+
+        assert apify._LETOLTES_KISERLET >= 2
+        import inspect
+        forras = inspect.getsource(apify.dataset_items)
+        assert "for kiserlet in range(_LETOLTES_KISERLET)" in forras
+
+    def test_a_letoltes_HTTP_hibat_nem_probal_ujra(self):
+        """A 4xx nem halozati zavar, hanem rossz keres (nincs ilyen dataset,
+        rossz kulcs). Ujraprobalni csak idot vesztene, es elfedne a valodi
+        okot -- ugyanaz a szabaly, mint az inditasnal."""
+        import inspect
+
+        from leadgen.sources import apify
+
+        forras = inspect.getsource(apify.dataset_items)
+        # A `raise ApifyError` a status-ellenorzes agaban van, NEM `continue`.
+        statusz_ag = forras[forras.index("if r.status_code >= 300:"):]
+        assert statusz_ag.lstrip().startswith("if r.status_code >= 300:")
+        elso_sorok = statusz_ag.split("\n")[1:4]
+        assert any("raise ApifyError" in s for s in elso_sorok), \
+            "a HTTP-hibat ujraprobaljuk -- pedig az nem halozati zavar"
+
+    def test_a_nem_tudjuk_NEM_egyenlo_a_nincs_futassal(self):
+        """A `_friss_futas` korabban halozati hibanal `None`-t adott, vagyis
+        "nincs mit orokbe fogadni, indits ujat". De pont akkor nem mukodik ez
+        az ellenorzes, amikor a legnagyobb szukseg lenne ra.
+
+        ELES KOVETKEZMENY: harom futas kifizetve, egy hasznalva.
+        """
+        from leadgen.sources import apify
+
+        assert issubclass(apify.NemTudjuk, Exception)
+        import inspect
+        forras = inspect.getsource(apify._friss_futas)
+        assert "raise NemTudjuk" in forras, \
+            "a _friss_futas halozati hibanal is 'nincs futas'-t jelent"
+
+    def test_bizonytalansagnal_NEM_inditunk_ujat(self):
+        """Ket rossz kimenetel kozul a kisebbik: inkabb maradjon ki ez a
+        kereses, mint hogy ketszer fizessunk es egy futas adata arvan
+        maradjon. A mar elindult futas adatat az `ingest potlas` behozza."""
+        import ast
+        import inspect
+
+        from leadgen.sources import apify
+
+        forras = inspect.getsource(apify._inditas_ujraprobalva).lstrip()
+        fa = ast.parse(forras)
+        kezelok = [h for h in ast.walk(fa) if isinstance(h, ast.ExceptHandler)
+                   and "NemTudjuk" in (ast.get_source_segment(forras, h.type) or "")]
+        assert kezelok, "a NemTudjuk nincs kulon kezelve"
+        torzs = "\n".join(
+            ast.get_source_segment(forras, s) or "" for s in kezelok[0].body)
+        assert "raise" in torzs and "continue" not in torzs, \
+            "bizonytalansag eseten is inditunk uj (fizetos) futast"
+
+    def test_a_futast_az_INDULASKOR_jegyezzuk_fel(self):
+        """Ha a feljegyzes a sikeres letoltes utan lenne, pont azok a futasok
+        maradnanak ki, amikert fizettunk, de az adatot nem kaptuk meg --
+        vagyis pont amiert az egesz nyilvantartas letezik."""
+        import ast
+        import inspect
+
+        from leadgen.sources import apify
+
+        # A DOCSTRING NELKUL: a fuggveny leirasa maga is emliti a
+        # `dataset_items`-t, es egy sima string-kereses azon bukna el.
+        forras = inspect.getsource(apify.run_actor).lstrip()
+        fa = ast.parse(forras).body[0]
+        torzs = "\n".join(
+            ast.get_source_segment(forras, s) or ""
+            for s in fa.body
+            if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)))
+        assert torzs.index("run_indult(") < torzs.index("dataset_items("), \
+            "a futast a letoltes UTAN jegyezzuk fel -- az elszallt letoltes " \
+            "igy nyomtalan marad"
+
+    def test_a_feljegyzes_hibaja_nem_allitja_meg_a_futast(self):
+        """A nyilvantartas a MASODIK legfontosabb dolog. Ha a DB epp nem
+        elerheto, az adat megszerzese akkor is fontosabb -- de hangosan
+        szoljunk rola."""
+        import inspect
+
+        from leadgen.sources import apify
+
+        forras = inspect.getsource(apify.run_actor)
+        blokk = forras[forras.index("if run_indult is not None:"):]
+        assert "except Exception" in blokk.split("dataset_items")[0]

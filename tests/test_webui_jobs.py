@@ -86,10 +86,26 @@ def test_a_koltseg_nem_talalt_szam():
     assert score["apify_egysegar_usd"] is None
 
     # Apify: egysegar x darab, es az egysegar a pricing.py-bol jon.
+    #
+    # A Google Maps parancsoknal az AKTIV actor ara kell (`.env` ->
+    # MAPS_ACTOR), nem egy fix konstans: a bake-off (2026-09-06) szerint az
+    # actorok kozott 75-szoros az arkulonbseg, tehat egy actorvaltas utan a
+    # felulet mast igerne, mint amennyibe a futas kerul.
     from leadgen import pricing
+    from leadgen.sources import maps as maps_forras
     maps = katalogus["ingest-maps"]["koltseg"]
-    assert maps["apify_egysegar_usd"] == pricing.APIFY_TALALAT_USD
+    assert maps["apify_egysegar_usd"] == pricing.maps_talalat_usd(
+        maps_forras.aktiv_actor().actor)
     assert maps["apify_darab_parametere"] == "max_results"
+
+    # ...es az ar TENYLEG a tablazatbol jon, nem esik vissza a Maps-tol
+    # fuggetlen `APIFY_TALALAT_USD`-re.
+    assert maps["apify_egysegar_usd"] in pricing.APIFY_MAPS_ARAK.values()
+
+    # A Maps-tol fuggetlen Apify-parancsok tovabbra is a sajat egysegarukat
+    # hasznaljak -- azok mas actorok, mas dijszabassal.
+    assert (katalogus["resolve-domains"]["koltseg"]["apify_egysegar_usd"]
+            == pricing.APIFY_TALALAT_USD)
 
     # A napi lanc kerete a LANCBOL jon, nem egy itt beirt szambol.
     from leadgen import schedule

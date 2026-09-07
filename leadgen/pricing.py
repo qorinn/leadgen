@@ -47,15 +47,46 @@ _CACHE_SZORZO = 0.1
 
 # ─── Apify (nem LLM, de ugyanaz a szabaly: egy helyen alljon a szam) ───────
 #
-# A Google Maps scraper egy talalata. FORRAS: apify.com/compass/crawler-google-places
-# aktualis "pay per result" ara (ellenorizve 2026-08-22, a 9. szakasz elesitesekor).
-#
-# MIERT ITT: ezt a szamot a `report`, a `maps.py`, a `profession.py` es a
+# MIERT ITT: ezeket a szamokat a `report`, a `maps.py`, a `profession.py` es a
 # webes felulet KOLTSEG-MEGEROSITO parbeszede is kiirja. Negy helyen kezzel
 # karbantartva elobb-utobb elcsusznanak egymastol, es a felulet mast igerne,
 # mint amit a CLI ugyanarra a futasra mond (WEBUI-TERV.md F6:
 # "ne talalj ki szamot").
+#
+# ⚠️ AZ APIFY ARAI SAVOSAK (FREE / BRONZE / ... / DIAMOND), es a fiok
+# elofizetesetol fuggnek. Az itteni szamok a FREE savra ervenyesek -- ez a
+# mai allapot. Ha valaha fizetos csomagra valtasz, ezek CSOKKENNEK, es akkor
+# ezt a tablazatot frissiteni kell. Soha ne talalj ki erteket: ha egy actor
+# nincs a tablaban, a `maps_talalat_usd` None-t ad, es a hivo azt irja ki,
+# hogy az ar ismeretlen -- ugyanaz a szabaly, mint az LLM-modelleknel.
+#
+# A Google Maps talalat ara ACTORONKENT kulonbozik, nagysagrendekkel.
+# MERVE 2026-09-06 (bake-off: ugyanaz a lekerdezes, Pecs, 20-as plafon):
+#
+#   compass/crawler-google-places    $0.006 / hely  (0.004 alapdij
+#                                    + 2 x 0.001 a `withWebsite` es a
+#                                    `skipClosedPlaces` szurore)
+#   kaix/google-maps-places-scraper  $0.00008 / hely (nincs kulon szuro-dij)
+#
+# A compass szuro-felara azert szerepel kulon, mert a mert futas ezt
+# igazolta: 20 hely szurokkel $0.1202, szurok nelkul $0.0802.
+APIFY_MAPS_ARAK: dict[str, float] = {
+    "compass/crawler-google-places": 0.006,
+    "kaix/google-maps-places-scraper": 0.00008,
+}
+
+# A Profession.hu scraper es a domain-feloldas Google Search lepese. Ezek NEM
+# a Maps arai -- kulon actorok, kulon dijszabas (ellenorizve 2026-08-22).
 APIFY_TALALAT_USD = 0.005
+
+
+def maps_talalat_usd(actor: str) -> float | None:
+    """Egy Google Maps talalat ara az adott actornal. None, ha ismeretlen.
+
+    A None SZANDEKOS, ugyanaz az elv, mint a `cost_usd`-nal: ismeretlen
+    actornal nem talalunk ki arat, hanem a hivo kiirja, hogy nem tudjuk.
+    """
+    return APIFY_MAPS_ARAK.get(actor)
 
 
 def ismeretlen(model: str) -> bool:

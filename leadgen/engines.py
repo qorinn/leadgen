@@ -141,10 +141,39 @@ class MapsSearch:
     terms: tuple[str, ...]
     locations: tuple[str, ...]
     max_per_search: int = 50
+    # Mekkora korben keressen a telepules kozeppontja korul.
+    #
+    # CSAK AZOKNAK AZ ACTOROKNAK SZAMIT, amik sugar szerint keresnek (ma: a
+    # `kaix`). A `compass` nem hasznalja -- az a `locationQuery` szoveget adja
+    # at a Google-nek, es a hatart a Google huzza meg.
+    #
+    # MIERT 10 KM (merve 2026-09-06): a kaix alapertelmezese 50 km, es azzal
+    # a pecsi kereses Kaposvart, Dombovart, Komlot es egy horvat ugynokseget
+    # is behozott -- 20 talalatbol csak 13 volt pecsi. 8 km-rel 19/20 lett.
+    # Budapesten a sugar alig szamit (8/15/25 km mind 48/50 budapestit adott),
+    # tehat a szuk ertek ott sem veszit semmit. A 10 km a ket meres kozotti
+    # biztonsagos kozep: a magyar megyeszekhelyek belterulete belefer.
+    #
+    # MIERT NEM MINDEGY: a telepulesenkenti haladas az egesz ingest
+    # konyvelesenek az alapja (`source_runs` term+location parosok). Ha egy
+    # lekerdezes atszivarog a szomszed varosba, azok a cegek ugy kerulnek be,
+    # mintha ehhez a telepuleshez tartoznanak -- es a sajat varosuk
+    # lekerdezese kesobb "mar lefutottnak" fogja hinni magat.
+    radius_km: int = 10
     # Csak olyan cegek, akiknek VAN weboldala. Akinek nincs, azt nem tudjuk
     # sem enrichmentelni, sem minositeni -- tehat kifizetnenk egy hasznalhatatlan
     # talalatot. Ugynoksegeknel ez csak ~2% (szinte mindnek van oldala), de
     # pl. kivitelezoknel vagy szervizeknel sokkal tobb.
+    #
+    # ⚠️ EZ KOLTSEG-KAPCSOLO, NEM ADATMINOSEGI SZABALY -- es csak azoknal az
+    # actoroknal hat, amelyek a FORRASNAL tudnak szurni (ma: a `compass`).
+    # A `kaix` nem ismer ilyen szurot, es a weboldal nelkuli helyek ott is
+    # bekerulnek. Ez NEM baj: a `pipeline` az ilyen ceget `status='error'` +
+    # `domain_missing` cimkevel felteszi a polcra, nem dobja el (a megorzo
+    # leadmodell szerint) -- es a kaixnal a talalat ara ugyis elhanyagolhato.
+    # A compassnal viszont a szuro maga is penzbe kerul (+$0.001/talalat),
+    # tehat ott merlegelni kell: ugynoksegeknel a szuro TOBBE kerult, mint
+    # amennyi haszontalan talalatot megsporolt (merve 2026-09-06).
     only_with_website: bool = True
 
 

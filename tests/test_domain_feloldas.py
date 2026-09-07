@@ -414,3 +414,43 @@ class TestKudarcFajtak:
         forras = inspect.getsource(profession._feloldas)
         assert forras.count("except TechnikaiHiba") == 2, \
             "a _feloldas nem fogja el mindket fizetos lepcso technikai hibajat"
+
+
+class TestDatasetPotlas:
+    """A potlas ELSO fazisa: ami meg AZ APIFY-NAL all, kifizetve."""
+
+    def test_a_letoltes_a_ceghez_kapcsolas_ELOTT_fut(self):
+        """A SORREND KOTOTT: az 1. fazis tolti fel a `sources` tablat, amibol
+        a 2. dolgozik. Forditva a most letoltott adat egy teljes napot varna
+        a kovetkezo lancra."""
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps.potlas)
+        assert forras.index("_datasetek_behozasa") < \
+            forras.index("processing_status = 'discovered'")
+
+    def test_csak_a_be_nem_hozott_futasokat_toltjuk_le(self):
+        """Az `imported_at is null` a munkalista. E nelkul minden nap minden
+        korabbi datasetet ujra letoltenenk -- nem penzert, de feleslegesen,
+        es a naplo hasznalhatatlanna valna."""
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps._datasetek_behozasa)
+        assert "imported_at is null" in forras
+
+    def test_a_regi_actor_mezoterkepevel_olvassuk_a_nyerset(self):
+        """A dataset ATTOL AZ ACTORTOL szarmazik, amelyik akkor futott -- nem
+        feltetlenul attol, ami MOST van a `.env`-ben. Ha az aktualis actor
+        mezoterkepevel olvasnank, egy actorvaltas utan minden potolt talalat
+        ures mezoket kapna, es csendben `kulcs_nelkul` lenne belole."""
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps._datasetek_behozasa)
+        assert 'ACTOROK.get(r["actor"]' in forras, \
+            "a potlas az AKTUALIS actor mezoterkepet hasznalja a regi adatra"

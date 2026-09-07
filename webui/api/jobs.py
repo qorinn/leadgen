@@ -52,6 +52,7 @@ from typing import Any
 
 from leadgen import config, pricing, schedule
 from leadgen.cli import build_parser
+from leadgen.sources import maps
 
 # Ennyi sort tartunk meg egy futasbol a memoriaban. Egy `daily` par szaz
 # sort ir; a plafon a beragadt/vegtelen ciklusban levo futas ellen van.
@@ -96,6 +97,11 @@ class Parancs:
     apify: bool = False
     apify_darab_parametere: str | None = None
     apify_fix_darab: int | None = None
+    # A Google Maps talalat ara ACTORONKENT kulonbozik (a bake-off szerint
+    # nagysagrendekkel), es hogy melyik actor fut, az a `.env`-bol dol el.
+    # Ezert nem irhatunk ide fix egysegarat: a `_apify_egysegar` az AKTIV
+    # actor arat kerdezi meg futasidoben.
+    apify_maps: bool = False
     # AI: tokenenkent szamlazodik, elore nem becsulheto.
     ai: bool = False
 
@@ -125,7 +131,8 @@ KATALOGUS: tuple[Parancs, ...] = (
         "daily", "Napi lanc (teljes)",
         "Minden lepes egymas utan, az ingesttel egyutt -- ugyanaz, amit az utemezes futtat.",
         ("daily",),
-        apify=True, apify_fix_darab=_daily_ingest_keret(), ai=True,
+        apify=True, apify_maps=True, apify_fix_darab=_daily_ingest_keret(),
+        ai=True,
     ),
     Parancs(
         "daily-skip-ingest", "Napi lanc ingest nelkul",
@@ -182,7 +189,7 @@ KATALOGUS: tuple[Parancs, ...] = (
         "ingest-maps", "Uj cegek: Google Maps",
         "Uj cegek betoltese a Google Mapsrol (Apify).",
         ("ingest", "maps"), (_MAX_RESULTS,),
-        apify=True, apify_darab_parametere="max_results",
+        apify=True, apify_maps=True, apify_darab_parametere="max_results",
     ),
     Parancs(
         "ingest-potlas", "Kifizetett, feldolgozatlan talalatok",
@@ -287,7 +294,7 @@ def katalogus_adat() -> list[dict[str, Any]]:
             ],
             "koltseg": {
                 "fizetos": p.apify or p.ai,
-                "apify_egysegar_usd": pricing.APIFY_TALALAT_USD if p.apify else None,
+                "apify_egysegar_usd": _apify_egysegar(p),
                 "apify_fix_darab": p.apify_fix_darab,
                 "apify_darab_parametere": p.apify_darab_parametere,
                 "ai_tokenenkent": p.ai,
@@ -305,10 +312,32 @@ def katalogus_adat() -> list[dict[str, Any]]:
     return out
 
 
+def _apify_egysegar(p: Parancs) -> float | None:
+    """Egy Apify-talalat ara ennel a parancsnal. None, ha nem tudjuk.
+
+    A Google Maps parancsoknal az AKTIV actor arat kerdezzuk (`.env` ->
+    `MAPS_ACTOR`), mert az actorok kozott nagysagrendi az elteres. A tobbi
+    Apify-parancs (Profession.hu, domain-feloldas) mas actort hasznal, arra a
+    `pricing.APIFY_TALALAT_USD` vonatkozik.
+
+    A None nem hiba: azt jelenti, hogy az actor nincs az arlistaban -- a
+    felulet ilyenkor azt irja ki, hogy nem tudjuk, nem egy kitalalt szamot.
+    """
+    if not p.apify:
+        return None
+    if p.apify_maps:
+        return pricing.maps_talalat_usd(maps.aktiv_actor().actor)
+    return pricing.APIFY_TALALAT_USD
+
+
 def _koltseg_magyarazat(p: Parancs) -> str:
     reszek = []
     if p.apify:
-        reszek.append(f"Apify: ${pricing.APIFY_TALALAT_USD:.3f} / talalat")
+        egysegar = _apify_egysegar(p)
+        if egysegar is None:
+            reszek.append("Apify: ISMERETLEN AR (az actor nincs az arlistaban)")
+        else:
+            reszek.append(f"Apify: ${egysegar:.5f} / talalat")
     if p.ai:
         # NEM adunk dollarbecslest: a tokenszam a bemenettol fugg. A tenyleges
         # koltseget a futas utan a `/api/costs` (pricing.py) mutatja meg.

@@ -92,9 +92,17 @@ weboldalukat, elolvassa, és eldönti, jó lead-e.
 ./leadgen.sh qualify                         # minősítés
 ```
 
-**Ez pénzbe kerül** (~$0.005 találatonként). A `--max-results` a költségfék.
+**Ez pénzbe kerül**, de nagyon keveset: kb. **$0,00008 találatonként**,
+vagyis 1000 cég körülbelül 8 cent. A `--max-results` a költségfék.
 Ha csak meg akarod nézni, mit keresne: `./leadgen.sh ingest maps --dry` —
-ez nem költ.
+ez nem költ, és kiírja a becsült árat is.
+
+> **2026. szeptember 6-ig ez 75-ször ennyibe került** ($0,006 / találat).
+> Kipróbáltunk nyolc másik Google Maps keresőt ugyanazzal a lekérdezéssel,
+> és a mostani (`kaix`) gyakorlatilag ugyanazt az adatot adja töredék áron.
+> Ha valaha elromlana, egyetlen sort kell átírni a `.env` fájlban:
+> `MAPS_ACTOR=compass/crawler-google-places` — az a régi, drága, de nagyon
+> sokak által használt kereső.
 
 **Nem kell egyszerre lefutnia.** Mindegyik parancs megjegyzi, hol tartott.
 Ha megszakad, futtasd újra — onnan folytatja, nem kezdi elölről, és nem

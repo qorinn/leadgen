@@ -41,18 +41,30 @@ mutatja, hogy fogy a sor:
 | Parancs | Mit csinál |
 |---|---|
 | `ingest maps --engine agency_partner` | Google Maps → új cégek a DB-be |
-| `ingest maps --max-results 100` | **költség-korlát** (~$0.005/találat) |
+| `ingest maps --max-results 100` | **költség-korlát** (~$0.00008/találat) |
 | `ingest maps --dry` | megmutatja, mit keresne — **nem költ** |
 | `ingest maps --force` | a már lefuttatott lekérdezéseket is újra futtatja |
 | `ingest maps --refresh-days 60` | ennyi napnál régebbi lekérdezés futhat újra (0 = soha) |
+
+> **Melyik kereső fut:** a `.env` `MAPS_ACTOR` sora dönti el. Alapértelmezés a
+> `kaix/google-maps-places-scraper` ($0,00008/találat); tartaléknak bent maradt
+> a `compass/crawler-google-places` ($0,006/találat). A `--dry` mindig kiírja,
+> melyik fut és mennyibe kerülne. Actort váltani nem futtatja újra a már
+> elvégzett kereséseket — arra a `--force` való.
 | `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan találatok pótlása |
 | `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |
 
-> **Mi az a `potlas`?** Az `ingest` két lépésben ment: előbb a nyers találatot,
-> aztán a céget. Ha a második lépés elszáll (megszakadt kapcsolat), a **kifizetett**
-> nyers adat megmarad, de cég nem lesz belőle. A `potlas` ezeket szedi össze —
-> nem tölt le semmit újra, tehát **nem kerül pénzbe**, és bármikor újrafuttatható.
-> A napi lánc automatikusan lefuttatja az `ingest` után.
+> **Mi az a `potlas`?** Mindent összeszed, amit **már kifizettünk, de nem
+> kaptunk meg**. Két helyen akadhat el az adat:
+>
+> 1. **Még az Apify-nál áll** — az actor lefutott, de a letöltés elszállt (vagy
+>    az indítás válasza nem ért vissza, és a futásról nem is tudtunk). A `potlas`
+>    letölti; ez **nem kerül pénzbe**, a futásért már fizettünk.
+> 2. **Nálunk van, de cég nem lett belőle** — a nyers találat bekerült a
+>    `sources` táblába, de a céghez kapcsolás elszállt.
+>
+> Bármikor újrafuttatható, és a napi lánc magától lefuttatja az `ingest` után.
+> Ha nincs mit pótolni, egy SELECT után visszatér.
 
 > **Az `ingest` folytatólagos.** Megjegyzi, melyik (kifejezés + település) párost
 > futtatta már le, és legközelebb a következővel folytatja. Ha a `--max-results`
