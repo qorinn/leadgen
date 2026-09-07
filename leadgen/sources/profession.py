@@ -848,3 +848,135 @@ def _riport(stats: dict) -> None:
         print("    ./leadgen.sh ingest ops-pain --resolve-maps")
     if stats["mar_ismert"] and not stats["uj_hirdetes"]:
         print("\n  Minden hirdetest lattunk mar -- az inkrementalitas mukodik.")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  A HIRDETES MEG EL-E? (frissesseg-ellenorzes a kuldes elott)
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# ⚠️ MIERT KELL, ES MIERT NEM ELEG A `posted_at` DATUM:
+#
+# Az ops_pain lead ERTEKE maga a hirdetes: azt allitjuk, hogy epp most van
+# naluk egy adminisztracios fajdalom, amire embert keresnek. Ha a hirdetes mar
+# nem el, az allitas alapja tunt el -- vagy betoltottek a poziciot (akkor a
+# fajdalom megoldodott), vagy visszavontak.
+#
+# A `posted_at`-bol ezt NEM lehet kiszamolni. A profession.hu hirdetesei nem
+# egyseges ideig futnak: a meresben (2026-09-07, 12 lead) volt 26 napos
+# hirdetes, ami MEG ELT, es 16 napos, ami mar nem. Egy "N napnal regebbi =
+# halott" szabaly tehat egyszerre dobna el elo hirdeteseket es engedne at
+# halottakat. Az egyetlen megbizhato jel maga az oldal.
+#
+# MERVE (2026-09-07, a 12 exportra varo ops_pain leaden): 9 lejart, 3 elt.
+# Vagyis a kampany elesitesekor a leadek HAROMNEGYEDE olyan hirdetesre
+# hivatkozott volna, ami mar nem letezik.
+#
+# HOGYAN LATSZIK A LEJARAT: a profession.hu a lejart hirdetes URL-jerol a
+# KATEGORIA-LISTAra iranyit at (`/allas/...` -> `/allasok/diszpecser/...`),
+# es 200-at ad. A statuszkod tehat hasznalhatatlan -- a VEGSO URL utja donti el.
+
+_ELO_HIRDETES_UT = "/allas/"
+
+
+def hirdetes_el(url: str, kliens: httpx.Client | None = None) -> bool | None:
+    """El-e meg ez a profession.hu hirdetes?
+
+        True  -- el
+        False -- lejart (a hirdetes-URL a kategoria-listara iranyit)
+        None  -- NEM DERULT KI (halozati hiba)
+
+    A `None` kulon ertek, es a hivo oldal nem kezelheti `False`-kent: egy
+    halozati zavar nem bizonyitja, hogy a hirdetes megszunt. Ugyanaz a lecke,
+    mint a domain-feloldasnal (`TechnikaiHiba`) es az Apify-inditasnal
+    (`NemTudjuk`) -- a "nem tudom" sosem egyenlo a "nem"-mel.
+    """
+    if not url or "profession.hu" not in url:
+        return None
+    sajat = kliens is None
+    c = kliens or httpx.Client(timeout=20, follow_redirects=True,
+                               headers=enrich.FEJLECEK)
+    try:
+        r = c.get(url)
+    except Exception:  # noqa: BLE001
+        return None
+    finally:
+        if sajat:
+            c.close()
+    if r.status_code >= 400:
+        return False
+    return _ELO_HIRDETES_UT in str(r.url)
+
+
+def frissesseg_ellenorzes(limit: int = 50, dry: bool = False,
+                          verbose: bool = True) -> dict:
+    """Az exportra varo ops_pain leadek hirdeteseinek ujraellenorzese.
+
+    A lejart hirdetesu ceg `hold` allapotba kerul, NEM `suppressed`-be. Ez
+    szandekos (CLAUDE.md, megorzo leadmodell): a ceg letezik, a fajdalma
+    valoszinuleg megvan, csak EZ a konkret hivatkozasi alapunk szunt meg.
+    Egy kesobbi hirdetes vagy egy masik kampany (`dead_dev`, `webshop_growth`)
+    barmikor visszahozhatja.
+
+    INGYENES: sajat HTTP-keres, nincs benne Apify- vagy AI-hivas.
+    """
+    stats = {"vizsgalt": 0, "el": 0, "lejart": 0, "nem_derult_ki": 0}
+    rows = db.query(
+        """
+        select distinct on (c.id) c.id, c.company_name, s.source_url
+          from companies c
+          join sources s on s.company_id = c.id
+         where c.campaign = 'ops_pain'
+           and c.status = 'ready'
+           and s.source_type = %s
+         order by c.id, s.detected_at desc
+         limit %s
+        """,
+        (SOURCE_TYPE, limit),
+    )
+    if not rows:
+        if verbose:
+            print("  Nincs ellenorzendo ops_pain lead.")
+        return stats
+
+    if verbose:
+        print(f"  {len(rows)} exportra varo lead hirdetesenek ellenorzese "
+              f"(INGYENES)")
+
+    with httpx.Client(timeout=20, follow_redirects=True,
+                      headers=enrich.FEJLECEK) as c:
+        for row in rows:
+            stats["vizsgalt"] += 1
+            el = hirdetes_el(row["source_url"], kliens=c)
+            nev = row["company_name"][:38]
+
+            if el is None:
+                stats["nem_derult_ki"] += 1
+                if verbose:
+                    print(f"    ⚠ {nev:<40} nem derult ki (marad `ready`)")
+                continue
+            if el:
+                stats["el"] += 1
+                if verbose:
+                    print(f"    ✅ {nev:<40} el a hirdetes")
+                continue
+
+            stats["lejart"] += 1
+            if verbose:
+                print(f"    ❌ {nev:<40} LEJART -> hold")
+            if dry:
+                continue
+            with db.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """
+                    update companies
+                       set status = 'hold',
+                           status_note = 'a hirdetes mar nem el (ops_pain)'
+                     where id = %s and status = 'ready'
+                    """,
+                    (row["id"],))
+                labels.set_label(cur, row["id"], "ad_expired",
+                                 {"url": row["source_url"]})
+
+    if dry and stats["lejart"]:
+        print("\n  (--dry: semmit nem irtunk)")
+    return stats

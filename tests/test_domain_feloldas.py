@@ -493,3 +493,78 @@ class TestNemFizetunkKetszer:
         forras = inspect.getsource(maps._mar_lefutott)
         assert "from source_runs" in forras and "from apify_runs" in forras
         assert "kesz |=" in forras, "a ket halmaz nem egyesul"
+
+
+class TestHirdetesFrissesseg:
+    """Az ops_pain lead erteke MAGA a hirdetes -- ha az nem el, az allitas
+    alapja tunt el.
+
+    Merve (2026-09-07, kozvetlenul a kampany elesitese elott): a 23 exportra
+    varo leadbol 13 hirdetese mar nem elt. Elesites elott ez azt jelentette
+    volna, hogy a leadek tobbsege nem letezo hirdetesre hivatkozik.
+    """
+
+    def test_a_lejaratot_a_VEGSO_URL_donti_el(self):
+        """A profession.hu a lejart hirdetesrol a KATEGORIA-LISTAra iranyit at,
+        es 200-at ad. A statuszkod tehat hasznalhatatlan jel:
+
+            /allas/tavfelugyeleti-diszpecser-objekt-or-kft-...   (kert)
+            /allasok/diszpecser/1,18,0,0,277                     (kapott, 200)
+        """
+        import inspect
+
+        forras = inspect.getsource(profession.hirdetes_el)
+        assert "_ELO_HIRDETES_UT in str(r.url)" in forras, \
+            "a lejaratot nem a vegso URL utja donti el"
+        assert profession._ELO_HIRDETES_UT == "/allas/"
+
+    def test_a_halozati_hiba_NEM_lejart_hirdetes(self):
+        """Harmadszor ugyanaz a lecke ebben a repoban (`TechnikaiHiba`,
+        `NemTudjuk`): a "nem tudom" sosem egyenlo a "nem"-mel. Egy
+        profession.hu-kimaradas nem bizonyitja, hogy a hirdetes megszunt --
+        es ha `False`-nak vennenk, egy rossz perc az osszes leadet `hold`-ba
+        tenne."""
+        assert profession.hirdetes_el("") is None
+        assert profession.hirdetes_el("https://pelda.hu/valami") is None
+
+        import inspect
+        forras = inspect.getsource(profession.hirdetes_el)
+        assert "return None" in forras.split("except Exception")[1][:60], \
+            "halozati hibanal nem `None`-t adunk vissza"
+
+    def test_a_lejart_hirdetes_HOLD_es_nem_suppressed(self):
+        """A ceg letezik, a fajdalma valoszinuleg megvan -- csak EZ a konkret
+        hivatkozasi alapunk szunt meg. A `suppressed` veglegesen kizarna egy
+        masik kampanybol is (`dead_dev`, `webshop_growth`), pedig azoknak
+        semmi kozuk a hirdeteshez. (CLAUDE.md: megorzo leadmodell.)"""
+        import ast
+        import inspect
+
+        # A KODOT nezzuk, ne a szoveget: a docstring epp azt magyarazza,
+        # MIERT nem `suppressed` -- egy sima string-kereses azon bukna el.
+        forras = inspect.getsource(profession.frissesseg_ellenorzes).lstrip()
+        fa = ast.parse(forras).body[0]
+        torzs = "\n".join(
+            ast.get_source_segment(forras, s) or ""
+            for s in fa.body
+            if not (isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant)))
+        assert "status = 'hold'" in torzs
+        assert "suppress" not in torzs.lower(), \
+            "a lejart hirdetes suppressionbe visz -- pedig az visszafordithatatlan"
+
+    def test_az_ellenorzes_az_EXPORT_ELE_van_a_lancban(self):
+        """Utana futva a mar exportalt (`queued`) lead hirdetesenek lejarata
+        egy teljes napot keslekedne -- addigra a level kiment."""
+        from leadgen import schedule
+
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("check-ads") < nevek.index("export")
+
+    def test_az_ellenorzes_nem_kotelezo_lepes(self):
+        """Ha a profession.hu epp nem elerheto, az ne allitsa meg az egesz
+        lancot: a `hirdetes_el()` ilyenkor "nem derult ki"-t ad, es a lead
+        marad `ready`. Semmi nem romlik el."""
+        from leadgen import schedule
+
+        lepes = next(l for l in schedule.lepesek() if l.nev == "check-ads")
+        assert lepes.kotelezo is False

@@ -77,6 +77,16 @@ mutatja, hogy fogy a sor:
 | `enrich --rescan-contacts --limit 200` | további email-címek gyűjtése a már feldolgozott cégekhez |
 | `enrich --reclassify` | az email-típusok (generic/personal/sales/role) újraszámolása |
 | `qualify` | minősít (`enriched` → `ready` / `review` / `suppressed`) |
+| `check-ads` | **ingyenes** — élnek-e még az `ops_pain` leadek álláshirdetései |
+| `check-ads --dry` | megmutatja, kit tenne `hold`-ba — nem ír |
+
+> **Miért kell a `check-ads`?** Az `ops_pain` lead értéke maga a hirdetés: azt
+> állítjuk, hogy épp most van náluk adminisztrációs fájdalom. Ha a hirdetés már
+> nem él, az állítás alapja tűnt el. Mérve 2026-09-07-én: a 23 exportra váró
+> leadből **13 hirdetése már nem élt**. A lejárt hirdetésű cég `hold` állapotba
+> kerül — **nem** suppressionbe: a cég létezik, csak ez a hivatkozási alap szűnt
+> meg, és egy másik kampány bármikor visszahozhatja. A napi lánc magától
+> lefuttatja, az `export` előtt.
 
 > Az `enrich --redo` a régi (2026-09-02 előtti) kódtól származó, gyanús
 > kontaktokat is törli — azokat, amiket még a nyers HTML-t is átregexelő

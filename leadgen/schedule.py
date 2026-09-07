@@ -193,6 +193,23 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # Invariansok #2). Itt a guards csak elorehozza a felismerest.
         Lepes("guards", ["guards"],
               "valaszok/leiratkozasok/bounce-ok a postafiokbol (NEM kuld)"),
+        # ⚠️ AZ EXPORT ELE KELL, ES CSAK IDE.
+        #
+        # Az ops_pain lead ERTEKE maga az allashirdetes: azt allitjuk, hogy
+        # epp most van naluk egy adminisztracios fajdalom. Ha a hirdetes mar
+        # nem el, az allitas alapja tunt el -- vagy betoltottek a poziciot,
+        # vagy visszavontak.
+        #
+        # Merve (2026-09-07, az elesites elott): a 23 exportra varo ops_pain
+        # leadbol 13 hirdetese MAR NEM ELT. Vagyis a kampany elso napjan a
+        # leadek tobbsege olyan hirdetesre hivatkozott volna, ami nem letezik.
+        #
+        # INGYENES (sajat HTTP-keres), es NEM `kotelezo`: ha a profession.hu
+        # epp nem elerheto, az ne allitsa meg az egesz lancot -- a
+        # `hirdetes_el()` ilyenkor "nem derult ki"-t ad, es a lead marad
+        # `ready`. Egy halozati zavar nem bizonyitja, hogy a hirdetes megszunt.
+        Lepes("check-ads", ["check-ads", "--limit", "50"],
+              "elnek-e meg az ops_pain allashirdetesek (INGYENES)"),
         # A feedback KOTELEZO: enelkul az export ujra kikuldene annak, aki
         # tegnap nemet mondott. Az `export.run()` maga is kikenyszeriti, de
         # a lanc se kerulhesse meg.

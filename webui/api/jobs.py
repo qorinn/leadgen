@@ -151,6 +151,12 @@ KATALOGUS: tuple[Parancs, ...] = (
         ("enrich", "dead-dev"), (_LIMIT,),
     ),
     Parancs(
+        "check-ads", "Elnek-e meg az allashirdetesek",
+        "Az exportra varo ops_pain leadek hirdeteseinek ujraellenorzese. "
+        "A lejart hirdetesu ceg `hold` allapotba kerul. INGYENES.",
+        ("check-ads",), (_LIMIT,),
+    ),
+    Parancs(
         "qualify", "Minosites",
         "Kulcsszo-alapu minosites es kizaras, AI-hivas nelkul.",
         ("qualify",), (_LIMIT,),
@@ -236,6 +242,7 @@ LANC_LEPES_JOB_KULCS = {
     "dead-dev": "enrich-dead-dev",
     "score": "score",
     "webshop": "webshop-growth",
+    "check-ads": "check-ads",
     "feedback": "feedback",
     "classify-replies": "classify-replies",
     "export": "export",

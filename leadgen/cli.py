@@ -141,6 +141,20 @@ def _cmd_ingest_potlas(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_ads(args: argparse.Namespace) -> int:
+    stats = profession.frissesseg_ellenorzes(limit=args.limit, dry=args.dry)
+    if stats["vizsgalt"]:
+        print(f"\n  vizsgalt={stats['vizsgalt']} el={stats['el']} "
+              f"lejart={stats['lejart']} nem derult ki={stats['nem_derult_ki']}")
+        if stats["lejart"]:
+            ige = "kerulne" if args.dry else "kerult"
+            print(f"\n  {stats['lejart']} ceg `hold` allapotba {ige} -- a hirdetes,")
+            print("  amire hivatkoznank, mar nem letezik. NEM vegleges: ha ujra")
+            print("  hirdetnek, vagy masik kampany talal rajuk, visszajonnek.")
+            print("    ./leadgen.sh review --approve <domain>   # ha megis kell")
+    return 0
+
+
 def _cmd_enrich(args: argparse.Namespace) -> int:
     if getattr(args, "reclassify", False):
         pipeline.reclassify_contacts()
@@ -655,6 +669,14 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a mar feladott cegeket is probalja ujra "
                          "(a feloldas logikajanak javitasa utan)")
     rd.set_defaults(func=_cmd_resolve_domains)
+
+    ca = sub.add_parser(
+        "check-ads",
+        help="INGYENES: elnek-e meg az ops_pain leadek allashirdetesei")
+    ca.add_argument("--limit", type=int, default=50)
+    ca.add_argument("--dry", action="store_true",
+                    help="csak megmutatja, mit tenne `hold`-ba -- nem ir")
+    ca.set_defaults(func=_cmd_check_ads)
 
     en = sub.add_parser("enrich", help="weboldalak feldolgozasa (`new` -> `enriched`)")
     en.add_argument("--limit", type=int, default=25)
