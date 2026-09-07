@@ -463,7 +463,37 @@ def _mar_lefutott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
         """,
         (engine.key, sorted(ACTOROK), refresh_days, refresh_days),
     )
-    return {(r["term"], r["location"]) for r in rows}
+    kesz = {(r["term"], r["location"]) for r in rows}
+
+    # ⚠️ AMIERT MAR FIZETTUNK, AZT SEM FUTTATJUK UJRA.
+    #
+    # A `source_runs` sor a feldolgozas VEGEN keletkezik, ugyanabban a
+    # tranzakcioban, mint a ceghez kapcsolas -- szandekosan, hogy egy elszallt
+    # feldolgozas ne jelolje "keszne" a kereset. Csakhogy ennek volt egy
+    # ki nem mondott ara: ha az ingest elszallt, a KOVETKEZO NAP ugyanazt a
+    # keresest ujra megvette.
+    #
+    # Merve (2026-09-07, a mult heti Apify-szamlan):
+    #     08-29, 08-30, 08-31, 09-01, 09-03  'online marketing ugynokseg' @ Debrecen
+    #     09-05  ugyanaz @ Szeged  -- HAROMSZOR egy napon
+    #     09-06  ugyanaz @ Pecs    -- HAROMSZOR egy napon
+    # Mind kifizetve, es nulla uj ceg: a debreceni ugynoksegeket mar 08-21-en
+    # begyujtottuk. A tolcser teteje kozben ugy nezett ki, mintha elfogyott
+    # volna a piac -- pedig csak ugyanazt a fiokot nyitogattuk.
+    #
+    # Az `apify_runs` a FIZETES pillanataban keletkezik (018-as migracio),
+    # tehat egy elszallt futas is nyomot hagy. Az adata nem vesz el: azt az
+    # `ingest potlas` hozza be. Ujra megvenni tehat semmit nem oldana meg.
+    fizetett = db.query(
+        """
+        select term, location from apify_runs
+         where engine_key = %s
+           and (%s = 0 or started_at > now() - make_interval(days => %s))
+        """,
+        (engine.key, refresh_days, refresh_days),
+    )
+    kesz |= {(r["term"], r["location"]) for r in fizetett}
+    return kesz
 
 
 def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,

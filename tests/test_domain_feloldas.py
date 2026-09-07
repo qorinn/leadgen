@@ -454,3 +454,42 @@ class TestDatasetPotlas:
         forras = inspect.getsource(maps._datasetek_behozasa)
         assert 'ACTOROK.get(r["actor"]' in forras, \
             "a potlas az AKTUALIS actor mezoterkepet hasznalja a regi adatra"
+
+
+class TestNemFizetunkKetszer:
+    """Ugyanazert a keresesert ne fizessunk ujra, ha az elozo elszallt."""
+
+    def test_a_mar_kifizetett_kereses_is_keszne_szamit(self):
+        """ELES KOLTSEG (merve 2026-09-07 az Apify-szamlan):
+
+            08-29, 08-30, 08-31, 09-01, 09-03  ugyanaz a Debrecen-kereses
+            09-05  ugyanaz @ Szeged -- HAROMSZOR egy napon
+            09-06  ugyanaz @ Pecs   -- HAROMSZOR egy napon
+
+        Mind kifizetve, nulla uj ceggel. Az ok: a `source_runs` sor a
+        feldolgozas VEGEN keletkezik, tehat egy elszallt ingest utan a
+        kovetkezo nap ugyanazt a keresest ujra megvette.
+
+        Az `apify_runs` a fizetes pillanataban keletkezik -- ezert az is
+        beleszamit a "mar lefutott" halmazba.
+        """
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps._mar_lefutott)
+        assert "from apify_runs" in forras, \
+            "egy elszallt ingest utan ujra megvesszuk ugyanazt a keresest"
+
+    def test_a_ket_forras_uniója_a_munkalista(self):
+        """A `source_runs` (sikeres feldolgozas) es az `apify_runs` (kifizetve)
+        KET KULONBOZO halmaz, es mindketto kizar. Ha csak az egyiket neznenk,
+        vagy ujra fizetnenk (csak source_runs), vagy a regi, apify_runs elotti
+        futasokat felejtenenk el (csak apify_runs)."""
+        import inspect
+
+        from leadgen.sources import maps
+
+        forras = inspect.getsource(maps._mar_lefutott)
+        assert "from source_runs" in forras and "from apify_runs" in forras
+        assert "kesz |=" in forras, "a ket halmaz nem egyesul"
