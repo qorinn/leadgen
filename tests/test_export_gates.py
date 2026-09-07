@@ -54,7 +54,13 @@ def test_ures_kampany_nem_esik_vissza_alap_sablonra(monkeypatch):
 
 
 def test_nem_jovahagyott_folyamatban_levo_kampany_sem_exportalodik(monkeypatch):
-    _setup(monkeypatch, inflight=[_row("ops_pain")])
+    """A kapu a FOLYAMATBAN LEVO leadre is all, nem csak az ujakra.
+
+    (Peldakampany: `dead_dev` -- 2026-09-07-ig itt az `ops_pain` allt, de az
+    azota jovahagyottra valtott. A teszt targya nem a konkret kampany, hanem
+    hogy a jova nem hagyott sablon a `leads.csv`-be sem kerulhet be.)
+    """
+    _setup(monkeypatch, inflight=[_row("dead_dev")])
     rows, stats, _, _rel = export.collect()
     assert rows == []
     assert stats.skipped_campaign == 1

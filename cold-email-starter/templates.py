@@ -143,7 +143,7 @@ def _unsubscribe(magazo: bool = False) -> str:
     # A magazo kampanyokban (dead_dev) a tegezo mondat kirivo lenne.
     if magazo:
         return "Amennyiben ez most nem aktuális, jelezzen vissza röviden, és nem keresem többet."
-    return "Ha ez most nem aktuális, röviden jelezzetek vissza, és nem keresek többet."
+    return "Ha ez most nem aktuális, röviden jelezzetek vissza, és nem kereslek többet."
 
 
 # ─── Ugynoksegi partner kampany (8.1) ──────────────────────────────────────
@@ -342,7 +342,7 @@ Egyedi belső rendszereket fejlesztek kis- és középvállalatoknak.
 
 {_personalization(lead, "Önöknél is úgy tűnik, hogy sok a kézi adminisztráció a napi működésben.")}
 
-Nagyjából mennyi idő megy el naponta arra, hogy ezek az adatok több helyen is naprakészek maradjanak?
+Nagyjából mennyi idő megy el naponta az ilyen típusú feladatok megoldására?
 
 {_unsubscribe(magazo=True)}
 
@@ -361,11 +361,11 @@ def ops_pain_follow_up_1(lead: dict) -> dict:
     """
     body = f"""{_greeting(lead)}
 
-Belső rendszereket építek cégeknek: munkalap-kezelés, beosztás, ügyfélkövetés — azt, ami most Excelben van.
+Sok cégnél vannak olyan napi feladatok, amiket még mindig kézzel végeznek: Excel-táblák vezetése, adatok másolgatása, ügyfelek nyomon követése vagy különböző adminisztrációs feladatok.
 
-Ez ritkán nagy projekt. A legtöbb helyen már egyetlen ilyen folyamat kiváltása is heti több órát felszabadít.
+Ezek közül sok automatizálható vagy egy egyszerű belső rendszerrel kiváltható, és már egyetlen folyamat rendbetétele is sok időt spórolhat.
 
-Van most ilyen folyamat, ami többet visz el a kelleténél?
+Van Önöknél olyan visszatérő feladat, amire úgy érzi, hogy feleslegesen sok idő megy el?
 
 {_unsubscribe(magazo=True)}
 
@@ -378,9 +378,9 @@ def ops_pain_follow_up_2(lead: dict) -> dict:
     """3. level. NEM igerunk "utoljara irok"-ot."""
     body = f"""{_greeting(lead)}
 
-Utolsó kérdés a témában: ha egyetlen napi adminisztratív feladatot lehetne automatizálni Önöknél, melyik lenne az?
+Még egy kérdés a témában: van Önöknél olyan visszatérő adminisztráció vagy manuális feladat, amit szívesen automatizálnának akár AI használatával, vagy nélküle?
 
-Ha most nem aktuális, semmi gond — a válasz akkor is érdekel.
+Akár egy egészen apró dologra is gondolok, ami nap mint nap feleslegesen viszi az időt.
 
 {_unsubscribe(magazo=True)}
 

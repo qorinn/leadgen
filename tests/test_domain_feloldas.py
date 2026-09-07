@@ -63,7 +63,7 @@ class TestLepcsosor:
         import inspect
         forras = inspect.getsource(profession._feloldas)
         sorrend = [forras.index(nev) for nev in (
-            "_domain_a_szovegbol", "_domain_a_dbbol", "_domain_talalgatas",
+            "_domain_a_szovegbol", "_domain_a_dbbol",
             "_domain_a_searchbol", "_domain_a_mapsbol")]
         assert sorrend == sorted(sorrend), \
             "a domain-feloldas lepcsoi nem olcsotol a dragaig futnak"
@@ -78,8 +78,7 @@ class TestLepcsosor:
         `Profession Services` -> profession.hu (a sajat forrasunk).
         """
         import inspect
-        for fuggveny in (profession._domain_talalgatas,
-                         profession._domain_a_searchbol,
+        for fuggveny in (profession._domain_a_searchbol,
                          profession._domain_a_mapsbol):
             forras = inspect.getsource(fuggveny)
             assert "_ceg_e_az_oldal(" in forras, (
@@ -568,3 +567,33 @@ class TestHirdetesFrissesseg:
 
         lepes = next(l for l in schedule.lepesek() if l.nev == "check-ads")
         assert lepes.kotelezo is False
+
+
+class TestKitalalasKikapcsolva:
+    """A domain-KITALALAS ki van veve a folyamatbol (2026-09-07)."""
+
+    def test_a_kitalalas_nem_fut(self):
+        """ELES OK: a talalgatas nem MEGKERESTE a ceget, hanem ELOALLITOTT
+        egy domaint a nevbol. Ha az veletlenul letezett es a cegnev szavai
+        szerepeltek rajta, atment a `_ceg_e_az_oldal()` ellenorzesen.
+
+        A "Profession Services" igy kapta a `professionservices.hu`-t, es a
+        kontakt vegul `ugyfelszolgalat@profession.hu` lett -- vagyis a SAJAT
+        leadforrasunk ugyfelszolgalatanak kuldtunk volna hideg levelet.
+
+        A masik ket lepcso ezt nem tudja elkovetni: azok LETEZO talalati
+        listabol valasztanak, nem allitanak elo domaint.
+        """
+        assert profession.KITALALAS_AKTIV is False
+        assert profession._domain_talalgatas("Profession Services") is None
+        assert profession._domain_talalgatas("Kaptás Autószervíz Kft") is None
+
+    def test_a_kod_MEGMARADT(self):
+        """Felhasznaloi dontes: kivenni a folyamatbol, nem torolni. A merese
+        (28% talalat, nulla koltseggel) ervenyes marad -- egy szigorubb
+        ellenorzessel visszakapcsolhato."""
+        import inspect
+
+        forras = inspect.getsource(profession._domain_talalgatas)
+        assert "jeloltek" in forras, \
+            "a kitalalas logikaja torolve lett -- csak kikapcsolni kellett"

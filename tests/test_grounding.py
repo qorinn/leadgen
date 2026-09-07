@@ -198,11 +198,21 @@ class TestSablonKapu:
     """Vazlat sablonnal nem mehet ki eles level."""
 
     def test_csak_az_atnezett_kampany_van_jovahagyva(self):
+        """A kapu NEM az, hogy "van sablon", hanem hogy EMBER ATNEZTE.
+
+        Ezt gepileg nem lehet ellenorizni, ezert a teszt a jovahagyott
+        halmazt rogziti: egy uj kampany felvetele IDE IS irast igenyel,
+        vagyis kimondott dontes, nem egy `contract.py` sor mellekhatasa.
+
+        Az `ops_pain` 2026-09-07-en kerult be, miutan a felhasznalo mind a
+        harom sablonjat atirta.
+        """
         from leadgen.contract import APPROVED_CAMPAIGNS
-        assert "agency_partner" in APPROVED_CAMPAIGNS
-        assert "ops_pain" not in APPROVED_CAMPAIGNS, (
-            "az ops_pain sablon meg VAZLAT -- a felhasznalonak at kell irnia")
-        assert "dead_dev" not in APPROVED_CAMPAIGNS
+        assert APPROVED_CAMPAIGNS == {"agency_partner", "ops_pain"}, (
+            "valtozott a jovahagyott kampanyok halmaza -- ha ez szandekos, "
+            "irdd at ITT is, hogy a valtozas kimondott dontes legyen")
+        assert "dead_dev" not in APPROVED_CAMPAIGNS, (
+            "a dead_dev sablon meg VAZLAT -- a felhasznalonak at kell irnia")
 
     def test_minden_jovahagyott_kampanynak_van_sablonja(self):
         """Ha egy jovahagyott kampanyhoz nincs sablon, a

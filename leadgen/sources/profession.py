@@ -26,24 +26,30 @@ Vagyis az engine mukodokepes, de a DOMAIN FELOLDAS valodi munka -- nem
 "kiolvassuk a valaszbol".
 
 ════════════════════════════════════════════════════════════════════════════
-A DOMAIN FELOLDAS OT LEPCSOJE (terv 9/4, bovitve 2026-09-05)
+A DOMAIN FELOLDAS LEPCSOI (terv 9/4, bovitve 2026-09-05, szukitve 09-07)
 
 Olcsotol a dragaig, es az elso talalat nyer:
 
   1. A HIRDETES SZOVEGEBEN levo URL           -- ingyen
   2. `name_key` egyezes a mar ismert cegekkel -- ingyen
-  3. DOMAIN-KITALALAS a cegnevbol             -- ingyen   (~28%, merve)
-  4. Google SEARCH a cegnevre                 -- ~$0.0005/ceg
-  5. Google MAPS lekerdezes a cegnevre        -- ~$0.005/ceg
+  3. Google SEARCH a cegnevre                 -- ~$0.0005/ceg
+  4. Google MAPS lekerdezes a cegnevre        -- ~$0.005/ceg
 
-A 3-4. lepcso 2026-09-05-en kerult be, a 32 beragadt ceg meresebol. A
-3. INGYENES, es maganak a cegnevnek az alakjabol dolgozik. A 4. azert elozi
-meg a Mapset, mert TIZEDANNYIBA kerul es magasabb a talalati aranya: a
-Maps-hez Google Cegprofil kell, a Search barmit megtalal, ami indexelve van.
+A Search azert elozi meg a Mapset, mert TIZEDANNYIBA kerul es magasabb a
+talalati aranya: a Maps-hez Google Cegprofil kell, a Search barmit megtalal,
+ami indexelve van.
 
-⚠️ A 3. es 4. lepcso TALALGAT, ezert MINDKETTO atmegy a `_ceg_e_az_oldal()`
-ellenorzesen -- lasd annak a docstringjet: ellenorzes nelkul a
-"24/7 Hungary Zrt." a `24.hu` hirportalt kapta volna domainkent.
+⚠️ MINDKET FIZETOS LEPCSO TALALGAT, ezert mindketto atmegy a
+`_ceg_e_az_oldal()` ellenorzesen -- lasd annak a docstringjet: ellenorzes
+nelkul a "24/7 Hungary Zrt." a `24.hu` hirportalt kapta volna domainkent.
+
+⚠️ KIVETT LEPCSO (2026-09-07, felhasznaloi dontes): a DOMAIN-KITALALAS
+(`_domain_talalgatas`, `KITALALAS_AKTIV = False`). A kod megmaradt, de nem
+fut. Az ok: az a lepcso nem KERESTE a ceget, hanem ELOALLITOTT egy domaint a
+nevbol -- es ha a kitalalt domain letezett es a cegnev szavai szerepeltek
+rajta, atment az ellenorzesen. Elesben a "Profession Services" igy kapta a
+`professionservices.hu`-t, es a kontakt vegul a SAJAT leadforrasunk
+ugyfelszolgalata lett. Reszletek a fuggveny docstringjeben.
 
 Ha egyik sem talal: a ceg BEKERUL `status='error'` allapotban, `name_key`
 kulccsal. NEM VESZ EL -- a terv kifejezetten ezt irja elo. Kesobb egy masik
@@ -235,16 +241,43 @@ def _ceg_e_az_oldal(domain: str, cegnev: str) -> bool:
     return all(w in szoveg or w in domain_szoveg for w in kulcsszavak)
 
 
+# ⚠️ A DOMAIN-KITALALAS KI VAN VEVE A FOLYAMATBOL (2026-09-07, felhasznaloi
+# dontes). A fuggveny SZANDEKOSAN megmarad -- lasd a docstringjet, hogy miert.
+KITALALAS_AKTIV = False
+
+
 def _domain_talalgatas(cegnev: str) -> str | None:
-    """3. lepcso: a domain kitalalasa a CEGNEVBOL. Ingyen.
+    """A domain kitalalasa a CEGNEVBOL. Ingyen.
 
-    A magyar kkv-k domainje gyakran a cegnev ekezet nelkuli, egybeirt alakja
-    (`Auto Palace Buda Kft.` -> `autopalacebuda.hu`). Merve a 32 beragadt
-    cegen: 9 talalat (28%) -- nulla koltseggel, es olyan cegeknel is, amiket
-    a Google Maps nem ismer (nincs Cegprofiljuk).
+    ⚠️ EZ A LEPCSO JELENLEG NEM FUT (`KITALALAS_AKTIV = False`).
 
-    Minden jelolt atmegy a `_ceg_e_az_oldal()` ellenorzesen.
+    MIERT VOLT BENNE: a magyar kkv-k domainje gyakran a cegnev ekezet
+    nelkuli, egybeirt alakja (`Auto Palace Buda Kft.` -> `autopalacebuda.hu`).
+    Merve a 32 beragadt cegen: 9 talalat (28%), nulla koltseggel, es olyan
+    cegeknel is, amiket a Google Maps nem ismer.
+
+    MIERT VETTUK KI: a `_ceg_e_az_oldal()` ellenorzes NEM eleg eros ehhez a
+    lepcsohoz. A talalgatas ugyanis nem "megkeresi a ceget", hanem ELOALLIT
+    egy domaint a nevbol -- es ha az a domain LETEZIK es a cegnev szavai
+    veletlenul szerepelnek rajta, atmegy az ellenorzesen.
+
+    ELES ESET, ami a dontest kivaltotta: a "Profession Services" nevbol
+    `professionservices.hu` lett, az oldalon szerepelt a "profession" es a
+    "services" szo, tehat atment. A kontakt viszont a
+    `ugyfelszolgalat@profession.hu` cim lett -- vagyis a SAJAT
+    leadforrasunk ugyfelszolgalatanak kuldtunk volna hideg levelet.
+
+    A masik ket lepcso (Google Search, Google Maps) ezt nem tudja
+    elkovetni: azok LETEZO talalati listabol valasztanak, nem allitanak elo
+    domaint. Fizetosek, de nem talalnak ki cegeket.
+
+    VISSZAKAPCSOLAS: `KITALALAS_AKTIV = True`. Elotte viszont erdemes
+    szigoritani -- pl. megkovetelni, hogy a domain torzse a cegnev
+    MEGKULONBOZTETO reszet tartalmazza (`_megkulonbozteto_szavak`), ne csak
+    barmelyik szavat.
     """
+    if not KITALALAS_AKTIV:
+        return None
     alap = normalize.normalize_company_name(cegnev) or ""
     szavak = alap.split()
     if not szavak:

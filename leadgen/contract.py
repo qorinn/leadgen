@@ -73,8 +73,11 @@ STAGES = ("cold", "follow_up_1", "follow_up_2")
 #   3. vedd fel ide a kampany nevet
 APPROVED_CAMPAIGNS = {
     "agency_partner",
+    # Elesitve 2026-09-07: a felhasznalo atirta mind a harom ops_pain
+    # sablont (cold / follow_up_1 / follow_up_2), es a `preview.py` a
+    # renderelt levelekkel ellenorizve lett.
+    "ops_pain",
     # "dead_dev",   <- a szoveg atirasa utan
-    # "ops_pain",   <- a szoveg atirasa utan
 }
 
 
