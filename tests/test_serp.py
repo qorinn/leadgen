@@ -120,16 +120,63 @@ class TestBiztonsag:
         cegeknek nincs hirdetesuk -- a levél ervenytelen dologra utalna."""
         assert engines.ALL_ENGINES["ops_lookalike"].campaign == "ops_lookalike"
 
-    def test_nincs_sablon_a_lookalike_kampanyhoz(self):
-        """Amig a felhasznalo nem irta meg, ne is legyen: a
-        `templates.for_campaign` sablon nelkul csendben az alapertelmezettre
-        esne vissza, es rossz szoveg menne ki."""
+    def test_van_sajat_sablon_es_NEM_esik_vissza_az_alapertelmezettre(self):
+        """A sablon 2026-09-08-tol letezik (vazlat).
+
+        ⚠️ MIERT KELL ERRE TESZT: a `templates.for_campaign` ismeretlen
+        kampanynevre CSENDBEN az `agency_partner`-re esik vissza -- nem dob
+        hibat. Egy elgepelt kulcs eseten tehat az UGYNOKSEGI, TEGEZO level
+        menne ki egy KKV cegvezetonek.
+        """
+        import sys
         from pathlib import Path
-        src = (Path(__file__).resolve().parent.parent / "cold-email-starter"
-               / "templates.py").read_text(encoding="utf-8")
-        assert '"ops_lookalike"' not in src, (
-            "mar van ops_lookalike sablon -- ha a felhasznalo megirta, ez a "
-            "teszt torolheto, es a kampany mehet az APPROVED_CAMPAIGNS-be")
+        gyoker = Path(__file__).resolve().parent.parent / "cold-email-starter"
+        sys.path.insert(0, str(gyoker))
+        try:
+            import templates
+        finally:
+            sys.path.remove(str(gyoker))
+
+        sajat = templates.CAMPAIGNS["ops_lookalike"]
+        assert sajat is not templates.CAMPAIGNS[templates.DEFAULT_CAMPAIGN]
+        assert templates.for_campaign("ops_lookalike") == sajat
+
+    def test_a_sablon_nem_allit_semmit_a_cimzettrol(self):
+        """⚠️ EZ A KAMPANY LEGFONTOSABB SZABALYA, SABLON-SZINTEN.
+
+        Errol a cegrol semmit nem tudunk: a fajdalom egy MASIK ceg
+        hirdetesebol szarmazo feltetelezes. A tartalek-mondat (ami
+        `personalization` nelkul megy ki) ezert csak ALTALANOS ervenyu
+        allitast tartalmazhat.
+
+        A tiltott alakok mind ugyanazt csinaljak: tenykent adnak el egy
+        tippet. Ha nem talal, a hatas nem semleges, hanem negativ.
+        """
+        import sys
+        from pathlib import Path
+        gyoker = Path(__file__).resolve().parent.parent / "cold-email-starter"
+        sys.path.insert(0, str(gyoker))
+        try:
+            import templates
+        finally:
+            sys.path.remove(str(gyoker))
+
+        lead = {"company": "Teszt Kft.", "personalization": ""}
+        tiltott = ("önöknél biztosan", "önöknél is kézzel", "látom, hogy önök",
+                   "tudom, hogy önöknél", "az önök cégénél jelenleg",
+                   "hirdetés", "álláshirdet")
+        for fv in templates.CAMPAIGNS["ops_lookalike"]:
+            szoveg = fv(lead)["body"].lower()
+            for minta in tiltott:
+                assert minta not in szoveg, (
+                    f"a {fv.__name__} allitast tesz a cimzettrol ({minta!r}) -- "
+                    "errol a cegrol semmit nem tudunk")
+
+    def test_a_sablon_meg_NINCS_jovahagyva(self):
+        """A sablon letezese NEM jovahagyas. A kapu az, hogy EMBER ATNEZTE:
+        a vazlatot a felhasznalonak at kell irnia, majd `preview.py`-val
+        ellenorizni, es csak utana kerulhet az APPROVED_CAMPAIGNS-be."""
+        assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS
 
     def test_gyengebb_jel_mint_az_ops_pain(self):
         """Egy feltetelezes nem er annyit, mint egy idezet."""

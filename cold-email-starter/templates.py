@@ -517,12 +517,123 @@ Ha nincs, akkor jól működik, ami van — ez is egy válasz.
             "template": "follow_up_2"}
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# OPS LOOKALIKE kampany  --  ⚠️⚠️ VAZLAT, A SZOVEGET A FELHASZNALO IRJA
+#
+# Cimzett: egy KKV, akit AZERT talaltunk meg, mert ugyanabban a szakmaban
+# van, mint egy masik ceg, akinek ISMERJUK a mukodesi problemajat (az
+# `ops_pain` allashirdetesebol).
+#
+# ⚠️⚠️ AMIBEN EZ A KAMPANY MINDEN MASTOL KULONBOZIK -- OLVASD EL, MIELOTT
+# ATIROD A SZOVEGET:
+#
+#     ERROL A CEGROL SEMMIT NEM TUDUNK.
+#
+# Az `ops_pain` levele hivatkozhat a hirdetesukre, mert az RoLUK szol. A
+# `dead_dev` hivatkozhat a fejlesztojukre, mert azt a sajat oldalukon
+# talaltuk. ITT NINCS ILYEN. A fajdalom egy MASIK ceg hirdetesebol szarmazo
+# FELTETELEZES.
+#
+# EBBOL HAROM SZABALY KOVETKEZIK A SZOVEGRE:
+#
+#   1. SOHA NE ALLITSD, HOGY NALUK EZ A PROBLEMA VAN. Tilos: "Onoknel
+#      biztosan kezzel megy a diszpecselés." Ez tipp, tenykent eladva -- es
+#      ha nem talal, a hatas nem semleges, hanem NEGATIV: a cimzett azonnal
+#      latja, hogy gepi.
+#
+#   2. A SZAKMAI MEGFIGYELES ALTALANOSKENT MONDHATO KI. Ez igaz allitas, es
+#      megis relevans: "Sok hasonlo profilu cegnel latom, hogy..." A cimzett
+#      maga dönti el, hogy ra igaz-e.
+#
+#   3. A SZEMELYES RESZ CSAK A SAJAT WEBOLDALUKBOL JOHET. Ezt a
+#      `personalization` mezo hozza majd (AI + evidence grounding, mint a
+#      tobbi kampanynal). AMIG AZ NINCS KESZ, minden level a lenti tartalek-
+#      mondatra esik vissza -- ezert kell, hogy az onmagaban is megalljon.
+#
+# HANGNEM: magazo. Cegvezetot szolitunk meg, nem szakmai partnert.
+#
+# ⚠️ NE HIVATKOZZ ARRA, HOGY "RATALALTUNK" VAGY "KERESTUNK". A "rakerestem
+# az onok szakmajara" mondat megfigyelt-erzest kelt, es raadasul elarulja,
+# hogy semmi konkretat nem tudunk roluk.
+# ═══════════════════════════════════════════════════════════════════════════
+
+def lookalike_cold(lead: dict) -> dict:
+    """1. level. Kerdessel zarul, nem ajanlattal.
+
+    ⚠️ A tartalek-mondat SZANDEKOSAN altalanos ervenyu ("sok cegnel"), nem
+    allitas a cimzettrol. Ez a mondat megy ki mindaddig, amig a
+    `personalization` AI-mondat el nem keszul.
+    """
+    body = f"""{_greeting(lead)}
+
+{_personalization(lead, "Sok kis- és középvállalatnál látom, hogy a napi koordináció — ki mikor hová megy, melyik munka hol tart, mi maradt el — táblázatban, e-mailben és telefonon fut egyszerre.")}
+
+Egyedi belső rendszereket fejlesztek vállalkozásoknak, pontosan az ilyen, több helyen vezetett folyamatok kiváltására. Általában egyetlen folyamattal kezdünk, azzal, ami a legtöbb időt viszi.
+
+Önöknél mi az, ami a legtöbb kézi munkát adja?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Ami még táblázatban megy", "body": body,
+            "template": "cold"}
+
+
+def lookalike_follow_up_1(lead: dict) -> dict:
+    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot.
+
+    ⚠️ SZERKEZETILEG MASKENT EPUL FEL, mint az elso: ott megfigyeles ->
+    bemutatkozas -> kerdes, itt pelda -> kovetkezmeny -> kerdes. A 2026-09-04-i
+    humanizalasi tanulsag szerint az ismetlodo mondatszerkezet az, ami
+    gepiesse tesz egy sorozatot, nem a szohasznalat.
+    """
+    body = f"""{_greeting(lead)}
+
+A legtöbb cégnél nem egy nagy rendszer hiányzik, hanem három-négy apróság: egy táblázat, amit ketten vezetnek, egy e-mail-fiók, amiből kézzel másolnak át adatokat, és egy határidő, amit valakinek fejben kell tartania.
+
+Külön-külön mindegyik elviselhető. Együtt viszont ezek adják a napi zűrzavart, és ezek azok, amiket a leggyorsabban ki lehet váltani.
+
+Van Önöknél ilyen visszatérő feladat, amire úgy érzi, feleslegesen sok idő megy el?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Három apróság, ami együtt sok", "body": body,
+            "template": "follow_up_1"}
+
+
+def lookalike_follow_up_2(lead: dict) -> dict:
+    """3. level. Rovid. NEM igerunk "utoljara irok"-ot.
+
+    ⚠️ A MASODIK BEKEZDES NEM ISMETELHETI A LEIRATKOZO SORT. Az elso valtozat
+    "ha most nem aktualis, hagyja figyelmen kivul" volt -- az `_unsubscribe()`
+    viszont mar kiirja, hogy "Amennyiben ez most nem aktualis, jelezzen vissza
+    roviden". A ketto egymas utan ugyanazt mondta ketszer, ket bekezdesben.
+    A sablonokat EGYUTT kell nezni a kozos elemekkel, nem onmagukban.
+    """
+    body = f"""{_greeting(lead)}
+
+Egy utolsó kérdés: van most olyan visszatérő folyamat Önöknél, aminek a rendbetétele érezhetően könnyítene a napi munkán?
+
+Ha van, szívesen ránézek egyszer, és megmondom, mennyi munka lenne.
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Van most ilyen folyamat?", "body": body,
+            "template": "follow_up_2"}
+
+
 CAMPAIGNS: dict[str, tuple] = {
     "agency_partner": (agency_cold, agency_follow_up_1, agency_follow_up_2),
     # ⚠️ VAZLAT -- a szoveget a felhasznalo irja at, mielott elesbe menne.
     "dead_dev": (deadev_cold, deadev_follow_up_1, deadev_follow_up_2),
     "ops_pain": (ops_pain_cold, ops_pain_follow_up_1, ops_pain_follow_up_2),
     "webshop_growth": (webshop_cold, webshop_follow_up_1, webshop_follow_up_2),
+    # ⚠️ VAZLAT -- a szoveget a felhasznalo irja at, mielott elesbe menne.
+    # A kampany EZERT nincs a contract.APPROVED_CAMPAIGNS-ben.
+    "ops_lookalike": (lookalike_cold, lookalike_follow_up_1,
+                      lookalike_follow_up_2),
 }
 
 DEFAULT_CAMPAIGN = "agency_partner"
