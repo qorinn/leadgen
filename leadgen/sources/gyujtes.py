@@ -51,6 +51,11 @@ class NyersRekord:
     adat: dict[str, Any]
     source_id: Any
     uj_forras: bool
+    # Amit tenylegesen elmentettunk (a nyers rekord + `_ingest_context`), es
+    # a dedup-kulcs. A `feldolgoz` igy tud ujra menteni -- pl. a feloldas
+    # modjaval kiegeszitve -- anelkul, hogy a kontextust ujra kellene epitenie.
+    raw: dict[str, Any] = field(default_factory=dict)
+    source_url: str = ""
     # Az `elokeszit` ide teheti a lassu kulso munka eredmenyet (pl. a
     # feloldott domaint), hogy a tranzakcion belul mar ne kelljen halozat.
     extra: dict[str, Any] = field(default_factory=dict)
@@ -182,6 +187,14 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
                 (run_id, dataset_id, forras.actor, engine.key,
                  _lek.term, _lek.location))
 
+        if verbose:
+            # A NAPLOBAN EZ HIANYZOTT. A 2026-09-08-i lanc naploja ket
+            # egyforma "Apify actor: kaix/..." sort mutatott, es nem derult ki
+            # beloluk, melyik varos futott -- egy elszallt futasnal pont ezt
+            # kellett volna latni.
+            hol = f" @ {lek.location}" if lek.location else ""
+            print(f"\n  kereses: {lek.term!r}{hol}")
+
         # ⚠️ NINCS NYITOTT DB-KAPCSOLAT EZEN A SORON. Lasd a modul fejlecet.
         items = apify.run_actor(forras.actor, forras.payload(lek, maradek),
                                 verbose=verbose, run_indult=_feljegyez)
@@ -200,11 +213,13 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
                 # tudna, melyik mezoterkeppel kell olvasnia a nyers rekordot.
                 raw["_ingest_context"] = {"term": lek.term, "location": lek.location,
                                           "engine": engine.key, "actor": forras.actor}
+                source_url = storage.stable_source_url(
+                    nyers, forras.url_prefix, forras.id_mezok)
                 source_id, uj = storage.save_source(
-                    cur, forras.source_type,
-                    storage.stable_source_url(nyers, forras.url_prefix, forras.id_mezok),
-                    raw, processing_status="discovered")
-                ki.append(NyersRekord(adat=nyers, source_id=source_id, uj_forras=uj))
+                    cur, forras.source_type, source_url, raw,
+                    processing_status="discovered")
+                ki.append(NyersRekord(adat=nyers, source_id=source_id, uj_forras=uj,
+                                      raw=raw, source_url=source_url))
             return ki
 
         rekordok = db.tranzakcio(_mentes)

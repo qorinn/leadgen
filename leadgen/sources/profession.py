@@ -69,7 +69,7 @@ from selectolax.parser import HTMLParser
 
 from .. import blocklist, db, enrich, labels, normalize, pricing, storage
 from ..engines import EngineDef
-from . import apify
+from . import apify, gyujtes
 
 ACTOR = "solidcode/profession-hu-scraper"
 SOURCE_TYPE = "profession"
@@ -450,14 +450,20 @@ def _mar_futott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
     NAPONTA jelenik meg uj. A Maps-nel egy cegkereses eredmenye hetekig
     ugyanaz, itt viszont pont a frissesseg a lenyeg.
     """
-    rows = db.query(
-        """
-        select term, location from source_runs
-         where engine_key = %s and actor = %s
-           and (%s = 0 or run_at > now() - make_interval(days => %s))
-        """,
-        (engine.key, ACTOR, refresh_days, refresh_days))
-    return {(r["term"], r["location"]) for r in rows}
+    # ⚠️ `fizetett_is=False` -- ATMENETI, es szandekos.
+    #
+    # Az `apify_runs`-ba mar irunk (a kozos vaz minden forrasnal feljegyzi a
+    # fizetes pillanatat), de a `potlas` MEG NEM hozza be a profession
+    # rekordjait. Ha itt most kizarnank a kifizetett-de-feldolgozatlan
+    # kereseseket, egy elszallt futas adata BERAGADNA: a lekerdezes tobbe nem
+    # futna le, es semmi nem hozna be a mar letoltott nyers sorokat.
+    #
+    # Amig ez igy van, a kisebbik rossz a mai viselkedes: egy elszallt futas
+    # keresese holnap ujra lefut (~$0.06). Ha a `potlas` altalanos lesz, ez a
+    # kapcsolo `True`-ra valt, es akkor a kifizetett futas adata jon be
+    # ingyen, ujravasarlas nelkul.
+    return gyujtes.mar_lefutott(engine.key, (ACTOR,), refresh_days,
+                                fizetett_is=False)
 
 
 def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
@@ -490,46 +496,29 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
         print("  Holnap ujra futtathato, vagy most: --force")
         return stats
 
-    keret = max_results
-    for kifejezes in varo:
-        if keret <= 0:
-            break
-        payload: dict[str, Any] = {
-            "searchQuery": kifejezes,
+    forras = gyujtes.Forras(
+        # A Profession fix `profession` erteket ir a `sources.source_type`-ba
+        # (a Maps az engine kulcsat) -- a ket konvencio elter, es a DB-ben mar
+        # mindketto benne van.
+        source_type=SOURCE_TYPE,
+        actor=ACTOR,
+        # Egyetlen actor van; a Maps futasai NEM szamitanak elvegzett
+        # allashirdetes-keresesnek, ezert nem kerulnek ide.
+        rokon_actorok=(ACTOR,),
+        id_mezok=("jobId", "id", "positionId", "professionId"),
+        url_prefix="profession",
+        payload=lambda lek, maradek: {
+            "searchQuery": lek.term,
             "includeDetails": True,      # ⚠️ ENELKUL NINCS `description`
             "descriptionFormat": "text",
-            "maxResults": min(keret, 50),
-        }
-        if location:
-            payload["location"] = location
-
-        if verbose:
-            print(f"\n  kereses: {kifejezes!r}")
-        try:
-            items = apify.run_actor(ACTOR, payload, timeout=900, verbose=verbose)
-        except apify.ApifyError as exc:
-            print(f"    HIBA: {exc}")
-            continue
-
-        stats["lekerdezes"] += 1
-        stats["talalat"] += len(items)
-        keret -= len(items)
-
-        for hirdetes in items:
-            _feldolgoz(hirdetes, resolve_maps, stats, verbose,
-                       term=kifejezes, location=location)
-
-        # A LEKERDEZES rogzitese -- ez akadalyozza meg, hogy ugyanazert a
-        # keresesert ma megegyszer fizessunk.
-        db.execute("""
-            insert into source_runs (engine_key, actor, term, location,
-                                     results, new_companies)
-                 values (%s, %s, %s, %s, %s, %s)
-            on conflict (engine_key, actor, term, location) do update
-                    set results = excluded.results,
-                        new_companies = excluded.new_companies,
-                        run_at = now()
-        """, (engine.key, ACTOR, kifejezes, location, len(items), stats["uj_ceg"]))
+            "maxResults": min(maradek, 50),
+            **({"location": lek.location} if lek.location else {}),
+        },
+        elokeszit=lambda rekordok: _domaineket_felold(rekordok, resolve_maps, verbose),
+        feldolgoz=_ceghez_kapcsol,
+    )
+    lekerdezesek = [gyujtes.Lekerdezes(term=k, location=location) for k in varo]
+    gyujtes.futtat(forras, engine, lekerdezesek, max_results, stats, verbose=verbose)
 
     if verbose:
         _riport(stats)
@@ -541,108 +530,138 @@ def _alapkifejezesek(engine: EngineDef) -> tuple[str, ...]:
     return _OPS_PAIN_SEARCHES
 
 
-def _feldolgoz(hirdetes: dict, maps: bool, stats: dict, verbose: bool,
-               term: str = "", location: str = "") -> None:
-    source_url = storage.stable_source_url(
-        hirdetes, "profession", ("jobId", "id", "positionId", "professionId"))
-    cegnev = (hirdetes.get("companyName") or "").strip()
-    raw = dict(hirdetes)
-    raw["_ingest_context"] = {"term": term, "location": location,
-                              "actor": ACTOR}
+def _domaineket_felold(rekordok: list[gyujtes.NyersRekord], maps: bool,
+                       verbose: bool) -> None:
+    """A domain feloldasa MINDEN rekordra -- a TRANZAKCION KIVUL.
 
-    # RAW-FIRST: kulon commit. A cegfeloldas vagy upsert kesobbi hibaja nem
-    # torolheti el a mar visszakapott hirdetest.
-    with db.connect() as raw_conn, raw_conn.cursor() as raw_cur:
-        source_id, uj_forras = storage.save_source(
-            raw_cur, SOURCE_TYPE, source_url, raw,
-            processing_status="discovered")
+    ⚠️ MIERT NEM A `_ceghez_kapcsol`-BAN, AHOL KORABBAN VOLT: a feldolgozas
+    most egy ujrajatszhato tranzakcioban fut (`db.tranzakcio`), mert a gep
+    elalhat kozben. A `_feloldas` viszont `--resolve-maps` mellett FIZETOS
+    Apify-hivas -- egy visszajatszas ujra kifizetne. A lassu, kulso munka
+    ezert a tranzakcio ele kerult.
 
-    with db.connect() as conn, conn.cursor() as cur:
-        if not uj_forras:
-            cur.execute("select company_id from sources where id = %s", (source_id,))
-            mar = cur.fetchone()
-            if mar and mar["company_id"]:
-                stats["mar_ismert"] += 1
-                return
+    Ez egyben azt a szabalyt is helyreallitja, ami a Mapsnel mar all: nincs
+    nyitott DB-kapcsolat egy halozati hivas alatt.
+    """
+    # Amit mar ceghez kotottunk, arra NEM koltunk feloldast. A `uj_forras`
+    # jelzes onmagaban nem eleg: egy ismert hirdetes lehet meg kotetlen is.
+    regiek = [r.source_id for r in rekordok if not r.uj_forras]
+    mar_kotott = set()
+    if regiek:
+        mar_kotott = {
+            r["id"] for r in db.query(
+                "select id from sources "
+                " where id = any(%s) and company_id is not null", (regiek,))
+        }
 
+    for rekord in rekordok:
+        if rekord.source_id in mar_kotott:
+            rekord.extra["mar_kotott"] = True
+            continue
+        cegnev = (rekord.adat.get("companyName") or "").strip()
         if not cegnev:
-            cur.execute(
-                """
-                update sources set processing_status = 'unmatched',
-                                   processing_note = 'hianyzik a cegnev'
-                 where id = %s
-                """,
-                (source_id,),
-            )
-            stats["kihagyva"] += 1
-            if uj_forras:
-                stats["uj_hirdetes"] += 1
-            return
-
-        if uj_forras:
-            stats["uj_hirdetes"] += 1
-
-        domain, honnan = _feloldas(hirdetes, maps)
-        varos = hirdetes.get("addressLocality") or ""
-        kulcs = normalize.normalize_company_name(cegnev)
-
+            continue
+        domain, honnan = _feloldas(rekord.adat, maps)
+        rekord.extra["domain"] = domain
+        rekord.extra["honnan"] = honnan
         if verbose:
+            # A KIIRAS IS IDE TARTOZIK: a tranzakcion belulrol egy
+            # visszajatszas megismetelne ugyanazokat a sorokat.
             jel = "✅" if domain else "❔"
             print(f"    {jel} {cegnev[:34]:<36} "
                   f"{domain or '(nincs domain)':<24} {honnan}")
 
-        if not domain and not kulcs:
-            cur.execute(
-                """
-                update sources set processing_status = 'unmatched',
-                                   processing_note = 'nincs stabil cegazonosito'
-                 where id = %s
-                """,
-                (source_id,),
-            )
-            stats["kihagyva"] += 1
-            return
 
-        # A ceg: domain szerint, vagy ha nincs, nev+telepules szerint.
-        if domain:
-            cur.execute("select id from companies where normalized_domain = %s", (domain,))
-        else:
-            cur.execute("select id from companies where name_key = %s and city = %s",
-                        (kulcs, varos))
-        letezo = cur.fetchone()
+def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict) -> None:
+    """Egy kifizetett hirdetesbol ceg. CSAK DB-muvelet.
 
-        if letezo:
-            company_id = letezo["id"]
-        else:
-            cur.execute("""
-                insert into companies (company_name, name_key, normalized_domain,
-                                       domain, city, industry, campaign,
-                                       signal_score, status, status_note)
-                     values (%s, %s, %s, %s, %s, %s, 'ops_pain', %s, %s, %s)
-                  returning id
-            """, (cegnev, kulcs, domain,
-                  f"https://{domain}" if domain else None, varos,
-                  hirdetes.get("category") or "", 40,
-                  # A domain nelkuli ceg NEM VESZ EL: `error` allapotban var,
-                  # amig valamelyik kesobbi forras megadja a domaint.
-                  "new" if domain else "error",
-                  None if domain else f"nincs feloldhato domain ({honnan})"))
-            company_id = cur.fetchone()["id"]
-            stats["uj_ceg"] += 1
-            if not domain:
-                stats["domain_nelkul"] += 1
+    ⚠️ IDE NEM JOHET HALOZATI HIVAS: a `gyujtes.futtat` ezt ujrajatszhato
+    tranzakcioban futtatja. A feloldas mar megtortent (`_domaineket_felold`),
+    az eredmenye a `rekord.extra`-ban var.
+    """
+    def _szamlal(kulcs: str) -> None:
+        resz[kulcs] = resz.get(kulcs, 0) + 1
 
-        # A teljes, eredeti hirdetes mar a cegazonositas ELOTT bekerult. Itt
-        # csak hozzakapcsoljuk a ceghez es feljegyezzuk a feloldas modjat.
-        raw["domain_resolution"] = honnan
-        storage.save_source(cur, SOURCE_TYPE, source_url, raw,
-                            company_id=company_id, processing_status="linked")
-        storage.link_source(cur, source_id, company_id)
-        if domain:
-            labels.clear_label(cur, company_id, "domain_missing")
-        else:
-            labels.set_label(cur, company_id, "domain_missing",
-                             {"resolution": honnan}, source_id)
+    if rekord.extra.get("mar_kotott"):
+        _szamlal("mar_ismert")
+        return
+
+    cegnev = (rekord.adat.get("companyName") or "").strip()
+    if not cegnev:
+        cur.execute(
+            """
+            update sources set processing_status = 'unmatched',
+                               processing_note = 'hianyzik a cegnev'
+             where id = %s
+            """,
+            (rekord.source_id,),
+        )
+        _szamlal("kihagyva")
+        if rekord.uj_forras:
+            _szamlal("uj_hirdetes")
+        return
+
+    if rekord.uj_forras:
+        _szamlal("uj_hirdetes")
+
+    domain = rekord.extra.get("domain")
+    honnan = rekord.extra.get("honnan", "nem sikerult")
+    varos = rekord.adat.get("addressLocality") or ""
+    kulcs = normalize.normalize_company_name(cegnev)
+
+    if not domain and not kulcs:
+        cur.execute(
+            """
+            update sources set processing_status = 'unmatched',
+                               processing_note = 'nincs stabil cegazonosito'
+             where id = %s
+            """,
+            (rekord.source_id,),
+        )
+        _szamlal("kihagyva")
+        return
+
+    # A ceg: domain szerint, vagy ha nincs, nev+telepules szerint.
+    if domain:
+        cur.execute("select id from companies where normalized_domain = %s", (domain,))
+    else:
+        cur.execute("select id from companies where name_key = %s and city = %s",
+                    (kulcs, varos))
+    letezo = cur.fetchone()
+
+    if letezo:
+        company_id = letezo["id"]
+    else:
+        cur.execute("""
+            insert into companies (company_name, name_key, normalized_domain,
+                                   domain, city, industry, campaign,
+                                   signal_score, status, status_note)
+                 values (%s, %s, %s, %s, %s, %s, 'ops_pain', %s, %s, %s)
+              returning id
+        """, (cegnev, kulcs, domain,
+              f"https://{domain}" if domain else None, varos,
+              rekord.adat.get("category") or "", 40,
+              # A domain nelkuli ceg NEM VESZ EL: `error` allapotban var,
+              # amig valamelyik kesobbi forras megadja a domaint.
+              "new" if domain else "error",
+              None if domain else f"nincs feloldhato domain ({honnan})"))
+        company_id = cur.fetchone()["id"]
+        _szamlal("uj_ceg")
+        if not domain:
+            _szamlal("domain_nelkul")
+
+    # A teljes, eredeti hirdetes mar a cegazonositas ELOTT bekerult. Itt
+    # csak hozzakapcsoljuk a ceghez es feljegyezzuk a feloldas modjat.
+    raw = dict(rekord.raw)
+    raw["domain_resolution"] = honnan
+    storage.save_source(cur, SOURCE_TYPE, rekord.source_url, raw,
+                        company_id=company_id, processing_status="linked")
+    storage.link_source(cur, rekord.source_id, company_id)
+    if domain:
+        labels.clear_label(cur, company_id, "domain_missing")
+    else:
+        labels.set_label(cur, company_id, "domain_missing",
+                         {"resolution": honnan}, source_id=rekord.source_id)
 
 
 # Ennyi EREDMENYTELEN kereses utan a ceg kikerul a munkalistabol.
