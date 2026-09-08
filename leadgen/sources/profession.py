@@ -450,20 +450,11 @@ def _mar_futott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
     NAPONTA jelenik meg uj. A Maps-nel egy cegkereses eredmenye hetekig
     ugyanaz, itt viszont pont a frissesseg a lenyeg.
     """
-    # ⚠️ `fizetett_is=False` -- ATMENETI, es szandekos.
-    #
-    # Az `apify_runs`-ba mar irunk (a kozos vaz minden forrasnal feljegyzi a
-    # fizetes pillanatat), de a `potlas` MEG NEM hozza be a profession
-    # rekordjait. Ha itt most kizarnank a kifizetett-de-feldolgozatlan
-    # kereseseket, egy elszallt futas adata BERAGADNA: a lekerdezes tobbe nem
-    # futna le, es semmi nem hozna be a mar letoltott nyers sorokat.
-    #
-    # Amig ez igy van, a kisebbik rossz a mai viselkedes: egy elszallt futas
-    # keresese holnap ujra lefut (~$0.06). Ha a `potlas` altalanos lesz, ez a
-    # kapcsolo `True`-ra valt, es akkor a kifizetett futas adata jon be
-    # ingyen, ujravasarlas nelkul.
-    return gyujtes.mar_lefutott(engine.key, (ACTOR,), refresh_days,
-                                fizetett_is=False)
+    # A kifizetett-de-feldolgozatlan kereseseket is kizarjuk: az adatukat a
+    # `potlas` hozza be INGYEN, ujravasarlas nelkul. (Amig a potlas nem
+    # ismerte a profession rekordjait, ez a kapcsolo `False` volt -- kulonben
+    # egy elszallt futas adata beragadt volna.)
+    return gyujtes.mar_lefutott(engine.key, (ACTOR,), refresh_days)
 
 
 def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
@@ -496,7 +487,18 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
         print("  Holnap ujra futtathato, vagy most: --force")
         return stats
 
-    forras = gyujtes.Forras(
+    forras = _forras(resolve_maps=resolve_maps, verbose=verbose)
+    lekerdezesek = [gyujtes.Lekerdezes(term=k, location=location) for k in varo]
+    gyujtes.futtat(forras, engine, lekerdezesek, max_results, stats, verbose=verbose)
+
+    if verbose:
+        _riport(stats)
+    return stats
+
+
+def _forras(resolve_maps: bool, verbose: bool) -> gyujtes.Forras:
+    """A forras-leiro. Az `ingest` ES a `potlas` is ezt hasznalja."""
+    return gyujtes.Forras(
         # A Profession fix `profession` erteket ir a `sources.source_type`-ba
         # (a Maps az engine kulcsat) -- a ket konvencio elter, es a DB-ben mar
         # mindketto benne van.
@@ -517,12 +519,20 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
         elokeszit=lambda rekordok: _domaineket_felold(rekordok, resolve_maps, verbose),
         feldolgoz=_ceghez_kapcsol,
     )
-    lekerdezesek = [gyujtes.Lekerdezes(term=k, location=location) for k in varo]
-    gyujtes.futtat(forras, engine, lekerdezesek, max_results, stats, verbose=verbose)
 
-    if verbose:
-        _riport(stats)
-    return stats
+
+def potlas(engine: EngineDef, dry: bool = False) -> dict:
+    """A mar kifizetett, de ceghez nem kotott hirdetesek feldolgozasa.
+
+    ⚠️ `resolve_maps=False`, KOTELEZOEN. A potlas igerete az, hogy INGYEN
+    fut -- barmikor, kockazat nelkul ujrafuttathato, es a napi lancban minden
+    nap fut. A feloldas ingyenes lepcsoi (hirdetes szovege, mar ismert ceg)
+    itt is lefutnak; a fizetos lepcsokre a kulon `resolve-domains` parancs
+    valo, ami a CEGEKBOL indul, nem a hirdetesekbol.
+    """
+    return gyujtes.potlas(_forras(resolve_maps=False, verbose=True), engine,
+                          dry=dry,
+                          cimke=lambda nyers: str(nyers.get("companyName") or "?"))
 
 
 def _alapkifejezesek(engine: EngineDef) -> tuple[str, ...]:

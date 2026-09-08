@@ -204,6 +204,12 @@ KATALOGUS: tuple[Parancs, ...] = (
         ("ingest", "potlas"), (),
     ),
     Parancs(
+        "ingest-potlas-ops-pain", "Kifizetett allashirdetesek potlasa",
+        "Ugyanaz, a Profession.hu hirdeteseire. INGYENES: nincs benne uj "
+        "scraper-futas.",
+        ("ingest", "potlas", "--engine", "ops_pain"), (),
+    ),
+    Parancs(
         "ingest-ops-pain", "Uj cegek: Profession.hu",
         "Allashirdetesekbol szarmazo cegek betoltese.",
         ("ingest", "ops-pain"), (_MAX_RESULTS,),
@@ -237,6 +243,7 @@ LANC_LEPES_JOB_KULCS = {
     "ingest": "ingest-maps",
     "ingest-ops-pain": "ingest-ops-pain",
     "potlas": "ingest-potlas",
+    "potlas-ops-pain": "ingest-potlas-ops-pain",
     "resolve-domains": "resolve-domains",
     "enrich": "enrich",
     "qualify": "qualify",

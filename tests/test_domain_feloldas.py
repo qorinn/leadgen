@@ -236,16 +236,16 @@ class TestPotlas:
         import inspect
         import re
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps.potlas)
-        # A `db.connect()` a rekord-ciklus TORZSEBEN legyen, ne folotte.
+        forras = inspect.getsource(gyujtes.potlas)
+        # A tranzakcio a rekord-ciklus TORZSEBEN legyen, ne folotte.
         sorok = [s for s in forras.split("\n")
                  if s.strip() and not s.lstrip().startswith("#")]
         ciklus = next(i for i, s in enumerate(sorok)
-                      if re.match(r"\s*for r in rows:", s))
-        conn = next(i for i, s in enumerate(sorok) if "db.connect()" in s)
-        assert conn > ciklus, \
+                      if re.match(r"\s*for rekord in rekordok:", s))
+        tranz = next(i for i, s in enumerate(sorok) if "db.tranzakcio(" in s)
+        assert tranz > ciklus, \
             "a potlas egyetlen tranzakcioban dolgozza fel az osszes rekordot"
 
     def test_az_unmatched_rekordot_nem_probaljuk_ujra(self):
@@ -254,9 +254,9 @@ class TestPotlas:
         ugyanazt az eredmenyt adna, csak zajt csinalna a naploban."""
         import inspect
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps.potlas)
+        forras = inspect.getsource(gyujtes.potlas)
         assert "processing_status = 'discovered'" in forras
 
 
@@ -428,10 +428,10 @@ class TestDatasetPotlas:
         a kovetkezo lancra."""
         import inspect
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps.potlas)
-        assert forras.index("_datasetek_behozasa") < \
+        forras = inspect.getsource(gyujtes.potlas)
+        assert forras.index("datasetek_behozasa") < \
             forras.index("processing_status = 'discovered'")
 
     def test_csak_a_be_nem_hozott_futasokat_toltjuk_le(self):
@@ -440,9 +440,9 @@ class TestDatasetPotlas:
         es a naplo hasznalhatatlanna valna."""
         import inspect
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps._datasetek_behozasa)
+        forras = inspect.getsource(gyujtes.datasetek_behozasa)
         assert "imported_at is null" in forras
 
     def test_a_regi_actor_mezoterkepevel_olvassuk_a_nyerset(self):
@@ -454,8 +454,11 @@ class TestDatasetPotlas:
 
         from leadgen.sources import maps
 
-        forras = inspect.getsource(maps._datasetek_behozasa)
-        assert 'ACTOROK.get(r["actor"]' in forras, \
+        # A mezoterkep-valasztas a `_ceghez_kapcsol`-ba kerult: a letoltes
+        # csak nyersen ment, a rekord actorat pedig a feldolgozas olvassa ki
+        # az `_ingest_context`-bol.
+        forras = inspect.getsource(maps._ceghez_kapcsol)
+        assert 'ACTOROK.get(forras_actor' in forras, \
             "a potlas az AKTUALIS actor mezoterkepet hasznalja a regi adatra"
 
 

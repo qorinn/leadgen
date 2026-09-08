@@ -128,14 +128,42 @@ def _cmd_ingest_maps(args: argparse.Namespace) -> int:
 
 
 def _cmd_ingest_potlas(args: argparse.Namespace) -> int:
+    """MINDEN forras potlasa, nem csak a Mapse.
+
+    ⚠️ MIERT MIND: a `_mar_futott` kizarja azokat a kereseseket, amikert MAR
+    FIZETTUNK -- eppen azert, hogy ne vegyuk meg megegyszer. Ennek az ara az,
+    hogy az adatot valakinek be KELL hoznia. Ha egy forras potlasa kimaradna,
+    a kifizetett adata csendben beragadna: a kereses tobbe nem futna le, es
+    senki nem nezne a nyers sorokra.
+    """
     engine = engines.get(args.engine)
     print(f"Engine: {engine.label}")
-    stats = maps.potlas(engine, dry=args.dry)
-    if not args.dry and stats["talalat"]:
-        print(f"\n  feldolgozva={stats['talalat']} uj ceg={stats['uj_ceg']} "
-              f"mar ismert={stats['mar_ismert']} "
-              f"kulcs nelkul={stats['kulcs_nelkul']} hibas={stats['hibas']}")
-        if stats["uj_ceg"]:
+    osszes = {"talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
+              "kulcs_nelkul": 0, "hibas": 0}
+
+    forrasok = []
+    if engine.maps_searches:
+        forrasok.append(("Google Maps", lambda: maps.potlas(engine, dry=args.dry)))
+    # A Profession.hu az `ops_pain` engine forrasa. A `get()` kikapcsolt
+    # engine-re hibat dob, ezert kozvetlenul olvassuk -- a POTLAS a
+    # minositestol fuggetlen, es ingyenes.
+    ops_pain = engines.ALL_ENGINES.get("ops_pain")
+    if ops_pain is not None and engine.key == ops_pain.key:
+        forrasok.append(("Profession.hu",
+                         lambda: profession.potlas(ops_pain, dry=args.dry)))
+
+    for nev, futtat in forrasok:
+        if len(forrasok) > 1:
+            print(f"\n-- {nev} --")
+        stats = futtat()
+        for kulcs in osszes:
+            osszes[kulcs] += stats.get(kulcs, 0)
+
+    if not args.dry and osszes["talalat"]:
+        print(f"\n  feldolgozva={osszes['talalat']} uj ceg={osszes['uj_ceg']} "
+              f"mar ismert={osszes['mar_ismert']} "
+              f"kulcs nelkul={osszes['kulcs_nelkul']} hibas={osszes['hibas']}")
+        if osszes["uj_ceg"]:
             print("\n  Az uj cegek `new` allapotban vannak -> jon az enrich:")
             print("    ./leadgen.sh enrich")
     return 0

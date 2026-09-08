@@ -158,6 +158,15 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # Ha nincs mit potolni, a lepes egyetlen SELECT utan visszater.
         Lepes("potlas", ["ingest", "potlas"],
               "mar kifizetett, de ceghez nem kotott talalatok (INGYENES)"),
+        # ⚠️ MINDEN FIZETOS FORRASNAK KELL POTLAS-LEPES. A `_mar_futott`
+        # kizarja azokat a kereseseket, amikert mar fizettunk -- hogy ne
+        # vegyuk meg megegyszer. Ennek az ara, hogy az adatot valakinek be
+        # KELL hoznia. Potlas nelkul a kifizetett adat csendben beragadna: a
+        # kereses tobbe nem futna le, es senki nem nezne a nyers sorokra.
+        # (Ezert nem eleg egyetlen `potlas` lepes: az az `--engine`
+        # alapertelmezese miatt csak a Mapset potolna.)
+        Lepes("potlas-ops-pain", ["ingest", "potlas", "--engine", "ops_pain"],
+              "ugyanaz az allashirdetesekre (INGYENES)"),
         # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.10/nap.
         #
         # MIERT AZ ENRICH ELOTT: a feloldott ceg `new` allapotba kerul, amit az

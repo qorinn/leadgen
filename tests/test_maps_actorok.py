@@ -198,7 +198,9 @@ class TestNyersRekord:
     def test_a_potlas_a_rekord_sajat_actorat_hasznalja(self):
         """NEM az epp aktiv actort: a beragadt sor attol szarmazik, ami AKKOR
         futott. A regi (actor-jeloles nelkuli) sorok a compasstol jottek."""
-        forras = inspect.getsource(maps.potlas)
+        # A mezoterkep-valasztas a feldolgozo visszahivasban van -- ugyanaz
+        # a kod fut az `ingest` es a `potlas` alatt is.
+        forras = inspect.getsource(maps._ceghez_kapcsol)
         assert '_ingest_context' in forras
         assert '"compass/crawler-google-places"' in forras, \
             "nincs visszaesesi ertek a regi, actor-jeloles nelkuli sorokhoz"

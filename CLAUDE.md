@@ -343,6 +343,37 @@ A promptok egy helyen vannak ([leadgen/prompts.py](leadgen/prompts.py)), mert a
 prompt caching **stabil prefixet** kíván — a változó lead-adat mindig külön
 paraméter, sosem a rendszer-prompthoz fűzve.
 
+**Minden fizetos Apify-forras egyetlen kozos vazon fut
+([leadgen/sources/gyujtes.py](leadgen/sources/gyujtes.py)).** A `maps.py` és a
+`profession.py` ingestje hat lépésből áll, és ebből öt szó szerint ugyanaz volt
+— két másolatban. A javítások csak az egyikbe kerültek be: 2026-09-08-án a
+Maps már hordozta a fizetés-védelmet, a Profession még nem, és aznap 27
+kifizetett álláshirdetésből 25 veszett el. **Új leadforrás = a `Forras`
+dataclass kitöltése**, a hat védelmet ingyen kapja.
+
+Három szabály a lépések sorrendjébe van kódolva, és mindhárom valós hibából
+származik: (1) **a DB-kapcsolat nem lehet nyitva az Apify-hívás alatt**;
+(2) **az `elokeszit` (lassú, fizetős külső munka — domain-feloldás) a
+tranzakción KÍVÜL fut**, mert a feldolgozás tranzakciója újrajátszható, és egy
+visszajátszás újra fizetne; (3) **a könyvelés (`source_runs`, `apify_runs`)
+ugyanabban a tranzakcióban van, mint a céghez kapcsolás** — ha a feldolgozás
+elszáll, a „már lefutott" jelzés se maradjon ott.
+
+**A számlálók a tranzakción belül keletkeznek, és csak siker után adódnak
+hozzá a `stats`-hoz.** Ha közvetlenül a `stats`-ot növelnék, egy visszajátszott
+tranzakció megint megszámolná ugyanazokat a rekordokat, és a napi riport
+csendben hazudna. Tesztsor őrzi — ellenőrizve úgy is, hogy a régi írásmóddal
+elbukik.
+
+**Amiért fizettünk, azt be KELL tudni hozni — különben beragad.** A
+`mar_lefutott` kizárja azokat a kereséseket, amikért már fizettünk
+(`apify_runs`), hogy ne vegyük meg őket még egyszer. Ennek az ára, hogy az
+adatot valakinek be kell hoznia: **minden fizetős forrásnak kell `potlas`
+lépés a napi láncban**. Pótlás nélkül a kifizetett adat csendben beragadna — a
+keresés többé nem futna le, és senki nem nézné a nyers sorokat. Tesztsor őrzi
+(`test_minden_fizetos_forrasnak_van_potlasa_a_lancban`), és egy új leadforrás
+felvételekor ez bukik el elsőként.
+
 **A leadadat és a megkereshetőség két külön réteg.** Minden scraper-találatot
 előbb teljes nyers payloadként ments a `sources` táblába; a `company_id` lehet
 NULL, ha még nincs stabil cégazonosító. Gyenge vagy hiányzó szolgáltatási jel,

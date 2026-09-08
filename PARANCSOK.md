@@ -51,7 +51,8 @@ mutatja, hogy fogy a sor:
 > a `compass/crawler-google-places` ($0,006/találat). A `--dry` mindig kiírja,
 > melyik fut és mennyibe kerülne. Actort váltani nem futtatja újra a már
 > elvégzett kereséseket — arra a `--force` való.
-| `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan találatok pótlása |
+| `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan Maps-találatok pótlása |
+| `ingest potlas --engine ops_pain` | ugyanaz az álláshirdetésekre |
 | `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |
 
 > **Mi az a `potlas`?** Mindent összeszed, amit **már kifizettünk, de nem
@@ -65,6 +66,13 @@ mutatja, hogy fogy a sor:
 >
 > Bármikor újrafuttatható, és a napi lánc magától lefuttatja az `ingest` után.
 > Ha nincs mit pótolni, egy SELECT után visszatér.
+>
+> **Minden fizetős forrásnak külön pótlása van** (`ingest potlas` a Google
+> Mapsre, `--engine ops_pain` az álláshirdetésekre). Ez nem kényelmi kérdés:
+> a rendszer nem futtatja le újra azt a keresést, amiért már fizetett — tehát
+> ha egy forrás pótlása kimaradna, a kifizetett adata **véglegesen beragadna**.
+> A napi lánc mindkettőt futtatja, és egy tesztsor őrzi, hogy egy új forrás
+> se maradhasson le róla.
 
 > **Az `ingest` folytatólagos.** Megjegyzi, melyik (kifejezés + település) párost
 > futtatta már le, és legközelebb a következővel folytatja. Ha a `--max-results`

@@ -266,3 +266,168 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
             stats[kulcs] = stats.get(kulcs, 0) + ertek
 
     return stats
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  POTLAS -- a MAR KIFIZETETT, de fel nem dolgozott adat behozasa
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# KET HELYEN ragadhat be adat, es mindketto UTAN MAR FIZETTUNK:
+#
+#   1. AZ APIFY-NAL. Az `apify_runs` sor a futas INDULASAKOR keletkezik. Ami
+#      ott `imported_at is null`, annak az adata meg a szolgaltatonal all --
+#      a letoltese INGYENES, a futasert mar fizettunk.
+#   2. A `sources` TABLABAN. A raw-first mentes kulon commitol, mint a ceghez
+#      kapcsolas; ha a masodik elszall, a nyers sor `discovered` allapotban
+#      marad.
+#
+# ⚠️ EZ A PARANCS NEM KOLT. Enelkul az "barmikor, kockazat nelkul
+# ujrafuttathato" igeret hallgatolagosan penzt kezdene kolteni -- a napi
+# lancban, ahol minden nap fut, ez eszrevetlen maradna.
+
+
+def datasetek_behozasa(forras: Forras, engine: EngineDef,
+                       dry: bool = False) -> dict[str, int]:
+    """A POTLAS ELSO FAZISA: kifizetett, de le nem toltott datasetek.
+
+    A SORREND KOTOTT: ez tolti fel a `sources` tablat, amibol a masodik fazis
+    dolgozik. Forditva a most letoltott adat egy teljes napot varna.
+    """
+    stats = {"futas": 0, "uj_nyers": 0, "hibas": 0}
+    rows = db.query(
+        """
+        select run_id, dataset_id, term, location, actor
+          from apify_runs
+         where imported_at is null and engine_key = %s and actor = any(%s)
+         order by started_at
+        """,
+        (engine.key, sorted(forras.rokon_actorok)),
+    )
+    if not rows:
+        return stats
+
+    print(f"  {len(rows)} kifizetett futas adata meg nem jott at "
+          f"(a letoltes INGYENES)")
+    for r in rows:
+        cimke = f"{r['term']!r} @ {r['location']}"
+        if dry:
+            print(f"    - {cimke}  (dataset={r['dataset_id']})")
+            continue
+        try:
+            items = apify.dataset_items(r["dataset_id"])
+        except Exception as exc:  # noqa: BLE001
+            stats["hibas"] += 1
+            print(f"    ✗ {cimke}: {type(exc).__name__}: {exc}")
+            continue
+
+        def _mentes(cur: Any, _r: dict = r, _items: list = items) -> int:
+            uj = 0
+            for nyers in _items:
+                raw = dict(nyers)
+                raw["_ingest_context"] = {
+                    "term": _r["term"], "location": _r["location"],
+                    "engine": engine.key, "actor": _r["actor"],
+                    "potolt_futasbol": _r["run_id"]}
+                _, uj_forras = storage.save_source(
+                    cur, forras.source_type,
+                    storage.stable_source_url(nyers, forras.url_prefix,
+                                              forras.id_mezok),
+                    raw, processing_status="discovered")
+                uj += int(uj_forras)
+            # A futas innentol nem "behozando". A ceghez kapcsolast a MASODIK
+            # fazis vegzi -- ugyanaz a kod, ami a felig kiirt ingesteket is
+            # helyrehozza, tehat nem duplikaljuk ide.
+            cur.execute(
+                "update apify_runs set imported_at = now(), items = %s "
+                " where run_id = %s", (len(_items), _r["run_id"]))
+            return uj
+
+        uj = db.tranzakcio(_mentes)
+        stats["futas"] += 1
+        stats["uj_nyers"] += uj
+        print(f"    ✅ {cimke}: {len(items)} talalat, ebbol {uj} uj")
+
+    if dry:
+        print("\n  (--dry: semmit nem toltottunk le)")
+    return stats
+
+
+def potlas(forras: Forras, engine: EngineDef, dry: bool = False,
+           cimke: Callable[[dict], str] | None = None) -> dict[str, int]:
+    """A NYERSEN MEGVAN, DE CEGHEZ NEM KOTOTT talalatok feldolgozasa.
+
+    A `discovered` allapot pontosan azt jelenti: "nyersen megvan, de meg nem
+    dolgoztuk fel". Az `unmatched` mas -- az azt jelenti, hogy MEGNEZTUK, es
+    nem volt stabil cegazonositoja; azt nem probaljuk ujra.
+    """
+    stats = {"talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
+             "kulcs_nelkul": 0, "hibas": 0}
+    _cimke = cimke or (lambda nyers: str(nyers.get("title") or nyers.get("companyName") or "?"))
+
+    letoltes = datasetek_behozasa(forras, engine, dry=dry)
+    stats["letoltott_futas"] = letoltes["futas"]
+    stats["letoltes_hibas"] = letoltes["hibas"]
+
+    rows = db.query(
+        """
+        select id, raw_signal from sources
+         where company_id is null
+           and source_type = %s
+           and processing_status = 'discovered'
+         order by detected_at
+        """,
+        (forras.source_type,),
+    )
+    if not rows:
+        print("  Nincs potolando talalat -- minden nyers rekord ceghez van kotve.")
+        return stats
+
+    print(f"  {len(rows)} nyers talalat var feldolgozasra (INGYENES, nincs Apify-hivas)")
+    if dry:
+        for r in rows[:20]:
+            print(f"    - {_cimke(r['raw_signal'] or {})[:60]}")
+        if len(rows) > 20:
+            print(f"    ... es meg {len(rows) - 20}")
+        print("\n  (--dry: semmit nem irtunk)")
+        return stats
+
+    rekordok = [
+        NyersRekord(adat=r["raw_signal"] or {}, source_id=r["id"], uj_forras=False,
+                    raw=r["raw_signal"] or {},
+                    source_url=storage.stable_source_url(
+                        r["raw_signal"] or {}, forras.url_prefix, forras.id_mezok))
+        for r in rows
+    ]
+    if forras.elokeszit is not None:
+        forras.elokeszit(rekordok)
+
+    # ⚠️ REKORDONKENT SAJAT TRANZAKCIO. Ugyanaz a lecke, ami miatt ezek a sorok
+    # egyaltalan beragadtak: egyetlen kozos tranzakcioban egy rossz rekord
+    # (vagy egy megszakadt kapcsolat) MAGAVAL VINNE a tobbit is. Itt minden
+    # sor kulon all vagy bukik.
+    for rekord in rekordok:
+        stats["talalat"] += 1
+        nev = _cimke(rekord.adat)[:46]
+        try:
+            resz = db.tranzakcio(
+                lambda cur, _r=rekord: _egy_rekord(forras, cur, _r))
+        except Exception as exc:  # noqa: BLE001
+            stats["hibas"] += 1
+            print(f"    ✗ {nev:<46} {type(exc).__name__}: {exc}")
+            continue
+        for kulcs, ertek in resz.items():
+            stats[kulcs] = stats.get(kulcs, 0) + ertek
+        if resz.get("uj_ceg"):
+            print(f"    ✅ {nev:<46} uj ceg")
+        elif resz.get("kulcs_nelkul"):
+            print(f"    ⚠ {nev:<46} nincs cegazonosito")
+        else:
+            print(f"    = {nev:<46} (mar ismert)")
+
+    return stats
+
+
+def _egy_rekord(forras: Forras, cur: Any, rekord: NyersRekord) -> dict[str, int]:
+    resz: dict[str, int] = {}
+    forras.feldolgoz(cur, rekord, resz)
+    return resz

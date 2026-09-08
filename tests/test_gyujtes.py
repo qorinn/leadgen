@@ -262,3 +262,41 @@ class TestMindenForrasVedve:
             f"a {modul.__name__} sajat ingest-ciklust hasznal a kozos vaz helyett"
         assert "apify.run_actor" not in forras, \
             f"a {modul.__name__} kozvetlenul hivja az actort, a vaz megkerulesevel"
+
+
+class TestPotlasMindenForrasra:
+    """Amiert fizettunk, azt be KELL tudni hozni -- kulonben beragad."""
+
+    def test_minden_fizetos_forrasnak_van_potlasa_a_lancban(self):
+        """⚠️ EZ A TESZT ADATVESZTEST OR.
+
+        A `_mar_futott` kizarja azokat a kereseseket, amikert mar fizettunk
+        (`apify_runs`), hogy ne vegyuk meg oket megegyszer. Ennek az ara,
+        hogy az adatot valakinek be kell hoznia. Ha egy forras potlasa
+        kimarad a lancbol, a kifizetett adata CSENDBEN BERAGAD: a kereses
+        tobbe nem fut le, es senki nem nezi a nyers sorokat.
+
+        Egy uj leadforras felvetelekor ez a teszt bukik el elsokent.
+        """
+        from leadgen import schedule
+
+        lepesek = schedule.lepesek()
+        ingestek = {l.nev for l in lepesek if l.argv[0] == "ingest"
+                    and l.argv[1] != "potlas"}
+        potlasok = [l.argv for l in lepesek
+                    if l.argv[:2] == ["ingest", "potlas"]]
+
+        assert "ingest" in ingestek and "ingest-ops-pain" in ingestek, \
+            f"valtozott a lanc ingest-lepeseinek neve: {ingestek}"
+        # A Maps az alapertelmezett engine-en, az ops_pain kulon kapcsoloval.
+        assert ["ingest", "potlas"] in potlasok, "a Maps potlasa hianyzik"
+        assert ["ingest", "potlas", "--engine", "ops_pain"] in potlasok, \
+            "az allashirdetesek potlasa hianyzik -- a kifizetett adat beragadna"
+
+    def test_a_potlas_az_ingest_utan_van(self):
+        """A potlas azt szedi ossze, amit az AZNAPI ingest felig irt ki."""
+        from leadgen import schedule
+
+        kulcsok = [l.nev for l in schedule.lepesek()]
+        assert kulcsok.index("ingest") < kulcsok.index("potlas")
+        assert kulcsok.index("ingest-ops-pain") < kulcsok.index("potlas-ops-pain")

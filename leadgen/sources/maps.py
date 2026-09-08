@@ -256,182 +256,36 @@ def _upsert_company(cur, item: dict, engine: EngineDef) -> tuple[str | None, boo
     return row["id"], bool(row["uj_sor"])
 
 
-def _datasetek_behozasa(engine: EngineDef, dry: bool = False) -> dict:
-    """A POTLAS ELSO FAZISA: kifizetett, de le nem toltott datasetek.
+def _potlas_forras(engine: EngineDef) -> gyujtes.Forras:
+    """A `Forras` a POTLASHOZ: nincs benne payload-igeny (nem hivunk actort).
 
-    Az `apify_runs` tabla a FIZETES pillanataban keletkezik (a futas
-    elindult), nem a sikeres letolteskor -- lasd a 018-as migraciot. Ami ott
-    `imported_at is null`, annak az adata meg az Apify-nal all.
-
-    Ket eles eset vezetett ide (2026-09-07, ugyanazon a reggelen):
-      - a letoltes elszallt egy SSL-timeouton, miutan az actor mar lefutott;
-      - egy inditas valasza nem ert vissza, a kod ujat inditott, es a regi
-        futas adata arvan maradt.
-
-    A DATASET LETOLTESE NEM KERUL PENZBE -- a futasert fizettunk, az
-    eredmeny olvasasa ingyenes. Ezert ez a fazis kockazat nelkul futhat
-    minden nap.
+    A `rokon_actorok` itt is a teljes halmaz: a beragadt sor barmelyik
+    korabbi actortol szarmazhat.
     """
-    stats = {"futas": 0, "uj_nyers": 0, "hibas": 0}
-    rows = db.query(
-        """
-        select run_id, dataset_id, term, location, actor
-          from apify_runs
-         where imported_at is null and engine_key = %s
-         order by started_at
-        """,
-        (engine.key,),
+    return gyujtes.Forras(
+        source_type=engine.key,
+        actor=aktiv_actor().actor,
+        rokon_actorok=tuple(sorted(ACTOROK)),
+        id_mezok=MapsActor.__dataclass_fields__["id_mezok"].default,
+        url_prefix="maps",
+        payload=lambda lek, maradek: {},
+        feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(
+            cur, rekord, resz, engine),
     )
-    if not rows:
-        return stats
-
-    print(f"  {len(rows)} kifizetett futas adata meg nem jott at "
-          f"(a letoltes INGYENES)")
-    for r in rows:
-        cimke = f"{r['term']!r} @ {r['location']}"
-        if dry:
-            print(f"    - {cimke}  (dataset={r['dataset_id']})")
-            continue
-        try:
-            items = apify.dataset_items(r["dataset_id"])
-        except Exception as exc:  # noqa: BLE001
-            stats["hibas"] += 1
-            print(f"    ✗ {cimke}: {type(exc).__name__}: {exc}")
-            continue
-
-        olvaso = ACTOROK.get(r["actor"], aktiv_actor())
-        uj = 0
-        with db.connect() as conn, conn.cursor() as cur:
-            for nyers in items:
-                source_url = storage.stable_source_url(
-                    nyers, "maps", olvaso.id_mezok)
-                raw = dict(nyers)
-                raw["_ingest_context"] = {
-                    "term": r["term"], "location": r["location"],
-                    "engine": engine.key, "actor": r["actor"],
-                    "potolt_futasbol": r["run_id"]}
-                _, uj_forras = storage.save_source(
-                    cur, engine.key, source_url, raw,
-                    processing_status="discovered")
-                uj += int(uj_forras)
-            # A futas innentol nem "behozando". A ceghez kapcsolast a potlas
-            # MASODIK fazisa vegzi -- ugyanaz a kod, ami a felig kiirt
-            # ingesteket is helyrehozza, tehat nem duplikaljuk ide.
-            cur.execute(
-                "update apify_runs set imported_at = now(), items = %s "
-                " where run_id = %s", (len(items), r["run_id"]))
-        stats["futas"] += 1
-        stats["uj_nyers"] += uj
-        print(f"    ✅ {cimke}: {len(items)} talalat, ebbol {uj} uj")
-
-    if dry:
-        print("\n  (--dry: semmit nem toltottunk le)")
-    return stats
 
 
 def potlas(engine: EngineDef, dry: bool = False) -> dict:
-    """A NYERSEN MEGVAN, DE CEGHEZ NEM KOTOTT talalatok potlolagos feldolgozasa.
+    """A mar kifizetett, de ceghez nem kotott Maps-talalatok feldolgozasa.
 
-    ⚠️ MIERT KELL EZ A PARANCS -- EZ NEM ELMELETI ESET.
+    A logika a kozos vazban van (`gyujtes.potlas`) -- lasd az ottani
+    fejlecet arrol, hogy hol es miert ragadhat be kifizetett adat.
 
-    Az `ingest` KET szakaszban ir (lasd `ingest()`): eloszor a nyers talalatok
-    mennek a `sources` tablaba SAJAT tranzakcioban ("raw-first"), es csak utana
-    kovetkezik a ceghez kapcsolas egy MASODIK tranzakcioban. Ez szandekos: ha a
-    masodik elszall, a MAR KIFIZETETT nyers adat akkor is megmarad.
-
-    Csakhogy eddig semmi nem hozta vissza. Merve (2026-09-06): 24 talalat
-    ragadt be igy `processing_status='discovered'` allapotban, 2026-08-31 es
-    09-04 kozott -- 24 valodi ceg, egyik sem volt meg a `companies` tablaban,
-    es mind ki volt fizetve. Nem vesztek el, csak senki nem nezett rajuk.
-
-    A `discovered` allapot pontosan ezt jelenti: "nyersen megvan, de meg nem
-    dolgoztuk fel". Az `unmatched` mas -- az azt jelenti, hogy MEGNEZTUK, es
-    nem volt stabil cegazonositoja; azt nem probaljuk ujra.
-
-    A parancs INGYENES: nincs benne egyetlen Apify-hivas sem, a `raw_signal`
-    mezobol dolgozik. Ezert barmikor, kockazat nelkul ujrafuttathato.
+    Merve (2026-09-06): 24 talalat allt igy `discovered` allapotban 08-31 es
+    09-04 kozott -- 24 valodi ceg, mind kifizetve, egyik sem volt meg a
+    `companies` tablaban. Nem vesztek el, csak senki nem nezett rajuk.
     """
-    stats = {"talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
-             "kulcs_nelkul": 0, "hibas": 0}
-
-    # ── 1. FAZIS: ami meg AZ APIFY-NAL all (kifizetve, le nem toltve) ─────
-    # A SORREND KOTOTT: ez tolti fel a `sources` tablat, amibol a 2. fazis
-    # dolgozik. Forditva a most letoltott adat egy teljes napot varna.
-    letoltes = _datasetek_behozasa(engine, dry=dry)
-    stats["letoltott_futas"] = letoltes["futas"]
-    stats["letoltes_hibas"] = letoltes["hibas"]
-
-    # ── 2. FAZIS: ami MAR ITT VAN, de ceghez nincs kotve ──────────────────
-    rows = db.query(
-        """
-        select id, raw_signal from sources
-         where company_id is null
-           and source_type = %s
-           and processing_status = 'discovered'
-         order by detected_at
-        """,
-        (engine.key,),
-    )
-    if not rows:
-        print("  Nincs potolando talalat -- minden nyers rekord ceghez van kotve.")
-        return stats
-
-    print(f"  {len(rows)} nyers talalat var feldolgozasra (INGYENES, nincs Apify-hivas)")
-    if dry:
-        for r in rows[:20]:
-            item = r["raw_signal"] or {}
-            print(f"    - {str(item.get('title'))[:44]:<46} "
-                  f"{item.get('website') or '-'}")
-        if len(rows) > 20:
-            print(f"    ... es meg {len(rows) - 20}")
-        print("\n  (--dry: semmit nem irtunk)")
-        return stats
-
-    # ⚠️ REKORDONKENT SAJAT TRANZAKCIO. Ugyanaz a lecke, ami miatt ezek a sorok
-    # egyaltalan beragadtak: egyetlen kozos tranzakcioban egy rossz rekord
-    # (vagy egy megszakadt kapcsolat) MAGAVAL VINNE a tobbi 23-at is. Itt
-    # minden sor kulon all vagy bukik, es a hiba nem allitja meg a tobbit.
-    for r in rows:
-        nyers = r["raw_signal"] or {}
-        # A nyers rekord ATTOL AZ ACTORTOL szarmazik, amelyik akkor futott --
-        # nem feltetlenul attol, ami MOST van beallitva. Az actor nevet az
-        # `ingest` beleirja a `_ingest_context`-be; a regi (2026-09-06 elotti)
-        # sorokban ez nincs meg, azok mind a compasstol jottek.
-        forras_actor = (nyers.get("_ingest_context") or {}).get(
-            "actor", "compass/crawler-google-places")
-        olvaso = ACTOROK.get(forras_actor, ACTOROK["compass/crawler-google-places"])
-        item = olvaso.mezok(nyers)
-        stats["talalat"] += 1
-        try:
-            with db.connect() as conn, conn.cursor() as cur:
-                company_id, uj_sor = _upsert_company(cur, item, engine)
-                if company_id is None:
-                    cur.execute(
-                        """
-                        update sources
-                           set processing_status = 'unmatched',
-                               processing_note = 'nincs stabil cegazonosito'
-                         where id = %s
-                        """,
-                        (r["id"],),
-                    )
-                    stats["kulcs_nelkul"] += 1
-                    print(f"    ⚠ {str(item.get('title'))[:44]:<46} nincs cegazonosito")
-                    continue
-                storage.link_source(cur, r["id"], company_id)
-        except Exception as exc:  # noqa: BLE001
-            stats["hibas"] += 1
-            print(f"    ✗ {str(item.get('title'))[:44]:<46} {type(exc).__name__}: {exc}")
-            continue
-
-        if uj_sor:
-            stats["uj_ceg"] += 1
-            print(f"    ✅ {str(item.get('title'))[:44]:<46} {item.get('website') or '-'}")
-        else:
-            stats["mar_ismert"] += 1
-            print(f"    = {str(item.get('title'))[:44]:<46} (mar ismert)")
-
-    return stats
+    return gyujtes.potlas(_potlas_forras(engine), engine, dry=dry,
+                          cimke=lambda nyers: str(nyers.get("title") or "?"))
 
 
 def _mar_lefutott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
@@ -536,7 +390,7 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
             lek.term, lek.location,
             min(maradek, lek.extra.max_per_search), lek.extra),
         feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(
-            cur, rekord, resz, valasztott, engine),
+            cur, rekord, resz, engine),
     )
     lekerdezesek = [
         gyujtes.Lekerdezes(term=term, location=loc, extra=search)
@@ -546,14 +400,22 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
 
 
 def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict,
-                    valasztott: MapsActor, engine: EngineDef) -> None:
+                    engine: EngineDef) -> None:
     """Egy kifizetett Maps-talalatbol ceg. CSAK DB-muvelet.
 
     ⚠️ IDE NEM JOHET HALOZATI HIVAS: a `gyujtes.futtat` ezt egy ujrajatszhato
     tranzakcioban futtatja (a gep elalhat kozben, lasd `db.tranzakcio`), es
     egy visszajatszas ujra kifizetne az Apify-hivast.
+
+    ⚠️ A MEZOTERKEP A REKORD SAJAT ACTORABOL JON, nem az eppen aktivbol. A
+    `potlas` regi, mar kifizetett sorokat is feldolgoz, es azok attol az
+    actortol szarmaznak, amelyik AKKOR futott. A regi (2026-09-06 elotti)
+    sorokban nincs jeloles -- azok mind a compasstol jottek.
     """
-    company_id, uj_ceg = _upsert_company(cur, valasztott.mezok(rekord.adat), engine)
+    forras_actor = (rekord.raw.get("_ingest_context") or {}).get(
+        "actor", "compass/crawler-google-places")
+    olvaso = ACTOROK.get(forras_actor, ACTOROK["compass/crawler-google-places"])
+    company_id, uj_ceg = _upsert_company(cur, olvaso.mezok(rekord.adat), engine)
     if company_id is None:
         cur.execute(
             """
