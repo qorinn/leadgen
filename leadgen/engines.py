@@ -406,10 +406,83 @@ OPS_PAIN = EngineDef(
 )
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+#  4. OPS LOOKALIKE  -- az ops_pain fajdalmabol hasonlo cegek
+# ═══════════════════════════════════════════════════════════════════════════
+# A gondolat (felhasznaloi otlet, 2026-09-08): az `ops_pain` mar AZONOSITOTT
+# egy mukodesi problemat egy cegnel, az allashirdetesbol, idezettel. Ez az
+# engine megkeresi azokat a cegeket, AKIK UGYANAZT CSINALJAK -- feltetelezve,
+# hogy hasonlo a bajuk. Forras: Google kereses (`sources/serp.py`).
+#
+# ⚠️⚠️ AMIBEN EZ MINDEN MAS ENGINE-TOL KULONBOZIK ⚠️⚠️
+#
+# Minden mas engine BIZONYITEKBOL indul: a Maps-nel a ceg sajat weboldala,
+# az ops_pain-nel a sajat allashirdetese. Itt NINCS bizonyitek a cegrol --
+# csak annyit tudunk, hogy ugyanabban a szakmaban van, mint egy masik ceg,
+# akinek ismerjuk a fajdalmat.
+#
+#     A FELTETELEZES CELOZ, NEM ALLIT.
+#
+# A levelben a fajdalom-hipotezis csak a celzast vezérli (a cimzett nem
+# latja); a szemelyre szabott mondat a ceg SAJAT WEBOLDALABOL idez. Ezert kap
+# ez az engine kulon kampanyt es kulon sablonokat: az `ops_pain` sablonjai a
+# hirdetesre hivatkoznak, ami itt NEM LETEZIK.
+#
+# ⚠️ A `base_score` SZANDEKOSAN ALACSONYABB az ops_pain 40-enel: ez gyengebb
+# jel. Egy feltetelezes nem er annyit, mint egy idezet.
+
+_LOOKALIKE_EXCLUDE = (
+    # Sajat IT/fejlesztoi kapacitas -> nem nekunk valo
+    "szoftverfejleszto", "sajat fejlesztoi csapat", "it osztaly",
+    # Tul nagy szervezet -> nem KKV
+    "multinacionalis", "globalis vallalat", "shared service",
+)
+
+
+def _lookalike_personalization(q: QualifyResult, row: dict) -> str:
+    """VAZLAT. A valodi mondatot AI irja, a ceg SAJAT weboldalabol.
+
+    ⚠️ EZ A FUGGVENY SZANDEKOSAN NEM ALLIT SEMMIT A FAJDALOMROL. A fajdalom
+    egy masik ceg hirdetesebol szarmazo FELTETELEZES -- rola allitast tenni
+    pontosan az a hiba, ami ellen a `grounding.py` keszult.
+    """
+    return ""
+
+
+OPS_LOOKALIKE = EngineDef(
+    key="ops_lookalike",
+    label="Ops Lookalike (hasonlo cegek az ops_pain fajdalmabol)",
+    campaign="ops_lookalike",
+    best_offer="webapp",
+    base_score=25,          # gyengebb jel, mint az ops_pain 40-e
+    # ⚠️ KIKAPCSOLVA. A forras mar mukodik (`serp.py`), de a kampanynak MEG
+    # NINCS SABLONJA -- azt a felhasznalonak kell megirnia a templates.py-ban,
+    # es utana kerulhet a `contract.APPROVED_CAMPAIGNS`-be. Addig a cegek
+    # bejonnek es feldolgozodnak, de levél NEM megy ki.
+    enabled=False,
+    qualifier=Qualifier(
+        # Az ELOSZURES: olyan jeleket keresunk a ceg sajat weboldalan, amik
+        # mukodesi osszetettsegre utalnak. NEM a fajdalom bizonyiteka -- csak
+        # annyit mond, hogy erdemes rajuk AI-hivast kolteni.
+        require_any=("szerviz", "karbantartas", "telephely", "flotta",
+                     "diszpecser", "megrendeles", "idopontfoglalas",
+                     "ugyfelszolgalat", "logisztika", "szallitas",
+                     "munkalap", "kiszallas", "javitas"),
+        exclude_hard=_LOOKALIKE_EXCLUDE,
+        exclude_means_competitor=False,
+    ),
+    personalization=_lookalike_personalization,
+    # Nincs maps_searches: a forras a Google kereses, nem a Maps. A
+    # keresokifejezesek NEM itt vannak bedrotozva, hanem az `ops_pain` cegek
+    # mar kinyert fajdalmaibol szarmaznak -- lasd `leadgen/lookalike.py`.
+)
+
+
 # ─── Nyilvantartas ─────────────────────────────────────────────────────────
 
 ALL_ENGINES: dict[str, EngineDef] = {
-    e.key: e for e in (AGENCY_PARTNER, FIELD_SERVICE, OPS_PAIN)
+    e.key: e for e in (AGENCY_PARTNER, FIELD_SERVICE, OPS_PAIN,
+                       OPS_LOOKALIKE)
 }
 
 

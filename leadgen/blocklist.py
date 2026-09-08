@@ -51,6 +51,16 @@ _DIRECTORIES = {
     "indeed.com", "hu.indeed.com", "glassdoor.com",
     "wikipedia.org", "hu.wikipedia.org", "wikidata.org", "wikiwand.com",
     "arukereso.hu", "olcsobbat.hu", "bizinfo.hu", "cegtar.hu",
+    # 2026-09-08: a SERP-forras mintavetele hozta elo oket. Merve ket
+    # keresesen (mezogazdasagi gepszerviz / autobuszos szemelyszallitas):
+    # 40 talalatbol 9 volt ilyen oldal, es EGYIK SEM volt korabban a listan --
+    # tehat mindegyikbol ceg lett volna, sajat weboldal nelkul.
+    "jofogas.hu", "nyitva.hu", "magyarcegjegyzek.hu", "cegteszt.eu",
+    "megbizhatok.com", "qjob.hu", "regioportal.hu", "ceginfo.eu",
+    "tudakozo.hu", "hellovidek.hu", "hvg.hu", "index.hu", "telex.hu",
+    "24.hu", "origo.hu", "portfolio.hu", "penzcentrum.hu",
+    "youtube.com", "tripadvisor.com", "tripadvisor.hu", "szallas.hu",
+    "booking.com", "airbnb.com", "hotels.com",
 }
 # Altalanos szolgaltatok, amik sosem egy ceg sajat domainje
 _GENERIC = {

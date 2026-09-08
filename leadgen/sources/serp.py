@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Google keresesi talalatok mint lead-forras.
+
+A TELJES TERV: docs/TERV-GOOGLE-KERESES-FORRAS.md (2026-09-04). Ez a modul
+annak az 5. fejezete, a 2026-09-08-i mintavetel tanulsagaival.
+
+MI EZ, EGY MONDATBAN: az `ops_pain` engine mar AZONOSITOTT egy mukodesi
+problemat egy cegnel (az allashirdetesbol, idezettel). Ez a forras megkeresi
+azokat a cegeket, AKIK UGYANAZT CSINALJAK -- feltetelezve, hogy hasonlo a
+bajuk.
+
+⚠️⚠️ A LEGFONTOSABB SZABALY, AMI EBBOL A FORRASBOL KOVETKEZIK ⚠️⚠️
+
+    A FELTETELEZES CELOZ, NEM ALLIT.
+
+A rendszer alapszabalya: NINCS BIZONYITEK -> NINCS ALLITAS -> NINCS EMAIL
+(lasd `grounding.py`). Az `ops_pain`-nel a hirdetes bizonyitek ARROL A
+CEGROL. Itt viszont a B cegrol SEMMIT nem tudunk -- csak azt, hogy ugyanabban
+a szakmaban van, mint az A ceg, akinek a fajdalmat ismerjuk.
+
+Ezert a levelben:
+  - a fajdalom-hipotezis CSAK a celzast vezérli (a cimzett nem latja),
+  - a szemelyre szabott mondat a SAJAT WEBOLDALUKBOL idez,
+  - a szakmai megfigyeles altalanoskent mondhato ki ("Szervizeknel gyakran
+    latom, hogy..."), mert az igaz -- de "onoknel" alakban SOHA.
+
+Aki ezt a modult bovíti: a `score.py` grounding-kapuja ezt nem tudja
+kikenyszeriteni helyetted, mert itt nincs mihez hasonlitani a fajdalmat.
+A vedelem a PROMPTBAN es a sablonban van.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .. import blocklist, db, normalize, storage
+from ..engines import EngineDef
+from . import gyujtes
+
+# A MAR BEKOTOTT, OLCSO actor. A terv (2026-09-04) az `apify/google-search-
+# scraper`-t javasolta ($1.80/1000 oldal), de a `profession.py` domain-
+# feloldasa ota ez a masik mar fut a rendszerben $0.50/1000 aron, ES megadja
+# a `page_number` + `position` mezot -- vagyis mindent tud, amiert a dragabbat
+# valasztottuk volna.
+ACTOR = "scraperlink/google-search-results-serp-scraper"
+
+SOURCE_TYPE = "serp"
+
+# Hany talalatot kerunk keresesenkent. 20 = az elso ket Google-oldal.
+TALALAT_KERESESENKENT = 20
+
+
+def _kibont(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Az actor valaszabol lapos talalat-lista.
+
+    ⚠️ AZ ACTOR MINDENT KETSZER AD VISSZA. Merve (2026-09-08,
+    'autobuszos szemelyszallitas Debrecen'): HAROM dataset item jott vissza --
+    az elso ketto egy-egy Google-oldal (10-10 talalat), a HARMADIK pedig egy
+    OSSZESITO, ami ugyanazt a 20 talalatot megismetli. Kibontas nelkul minden
+    ceg ketszer kerulne feldolgozasra.
+
+    Nem az osszesito itemet probaljuk felismerni (a kulcsai lapok szamatol
+    fuggenek), hanem URL SZERINT DEDUPALUNK -- ez akkor is helyes marad, ha az
+    actor valasza valtozik.
+
+    A `position` LAPONKENT ujraindul (mindket lapon 1-tol), ezert a valodi
+    rangsor-helyet magunk szamoljuk ki.
+    """
+    latott: dict[str, dict[str, Any]] = {}
+    for item in items or []:
+        try:
+            lap = int(item.get("page_number") or 1)
+        except (TypeError, ValueError):
+            lap = 1
+        for t in (item.get("results") or []):
+            url = str(t.get("url") or t.get("link") or "").strip()
+            if not url:
+                continue
+            try:
+                poz = int(t.get("position") or 0)
+            except (TypeError, ValueError):
+                poz = 0
+            rang = (lap - 1) * 10 + poz if poz else 999
+            regi = latott.get(url)
+            # Ugyanaz az URL tobb itemben is szerepel -- a LEGJOBB helyezes
+            # szamit, mert az az igazi Google-rangsor.
+            if regi is None or rang < regi["_rang"]:
+                latott[url] = {**t, "url": url, "_rang": rang, "_lap": lap}
+    return sorted(latott.values(), key=lambda r: r["_rang"])
+
+
+def _ceg_e(talalat: dict[str, Any]) -> tuple[bool, str]:
+    """Ceg sajat weboldala-e a talalat? `(igen, indok)`.
+
+    ⚠️ EZ CSAK AZ OLCSO ELOSZURES. A talalati lista nagy resze katalogus,
+    hirportal vagy blogcikk -- ezeket ingyen ki lehet dobni, MIELOTT crawlra
+    es AI-hivasra koltenenk rajuk. A vegso dontes a `qualify` lepese.
+    """
+    domain = normalize.normalize_domain(talalat.get("url") or "")
+    if not domain:
+        return False, "nincs domain"
+    if blocklist.is_platform(domain):
+        return False, "katalogus/platform"
+    # Melyen linkelt aloldal (pl. /blog/2024/cikk-cime) tipikusan cikk, nem
+    # cegprofil. A ceg SAJAT oldalanak a gyokeret akarjuk.
+    utvonal = (talalat.get("url") or "").split(domain, 1)[-1]
+    if utvonal.count("/") > 3:
+        return False, "melyen linkelt aloldal"
+    return True, ""
+
+
+def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict,
+                    engine: EngineDef) -> None:
+    """Egy keresesi talalatbol ceg. CSAK DB-muvelet.
+
+    ⚠️ IDE NEM JOHET HALOZATI HIVAS: a `gyujtes.futtat` ezt ujrajatszhato
+    tranzakcioban futtatja.
+    """
+    def _szamlal(kulcs: str) -> None:
+        resz[kulcs] = resz.get(kulcs, 0) + 1
+
+    talalat = rekord.adat
+    ok, indok = _ceg_e(talalat)
+    if not ok:
+        cur.execute(
+            "update sources set processing_status = 'unmatched', "
+            "                   processing_note = %s where id = %s",
+            (indok, rekord.source_id))
+        _szamlal("kihagyva")
+        return
+
+    domain = normalize.normalize_domain(talalat.get("url") or "")
+    cegnev = _cegnev(talalat, domain)
+    nev_kulcs = normalize.normalize_company_name(cegnev)
+
+    # Ugyanaz a ket-kulcsos keresés, mint a `maps._upsert_company`-ben: a
+    # `companies` tablan KET egyedi megszoritas van, es egy `on conflict`
+    # csak egyet tud kezelni.
+    cur.execute(
+        """
+        select id, campaign from companies
+         where (%(domain)s::text is not null
+                and normalized_domain = %(domain)s::text)
+            or (%(nev)s::text is not null and name_key = %(nev)s::text
+                and city is null)
+         limit 1
+        """,
+        {"domain": domain, "nev": nev_kulcs})
+    meglevo = cur.fetchone()
+
+    if meglevo:
+        # ⚠️ A MEGLEVO KAMPANYT NEM IRJUK FELUL. Domain lock: egy ceg egy
+        # kampanyba tartozik. Ha egy ceg mar `agency_partner` vagy `ops_pain`,
+        # attol meg megtalalhatja ez a kereses -- de nem kaphat masodik
+        # sequence-t. (Ugyanaz a szabaly, mint a 8.3-nal.)
+        cur.execute("update companies set last_seen_at = now() where id = %s",
+                    (meglevo["id"],))
+        storage.link_source(cur, rekord.source_id, meglevo["id"])
+        _szamlal("mar_ismert")
+        return
+
+    cur.execute(
+        """
+        insert into companies (company_name, name_key, domain, normalized_domain,
+                               campaign, best_offer, signal_score, status)
+             values (%s, %s, %s, %s, %s, %s, %s, 'new')
+          returning id
+        """,
+        (cegnev, nev_kulcs, f"https://{domain}", domain,
+         engine.campaign, engine.best_offer, engine.base_score))
+    company_id = cur.fetchone()["id"]
+    storage.link_source(cur, rekord.source_id, company_id)
+    _szamlal("uj_ceg")
+
+
+def _cegnev(talalat: dict[str, Any], domain: str) -> str:
+    """A cegnev a talalat cimebol. A Google cime `Cegnev - valami | valami`
+    alaku; az ELSO tagot vesszuk, mert az szokott a nev lenni."""
+    cim = str(talalat.get("title") or "").strip()
+    for elvalaszto in (" | ", " – ", " - ", " — "):
+        if elvalaszto in cim:
+            cim = cim.split(elvalaszto)[0].strip()
+            break
+    return cim or domain
+
+
+def _forras(engine: EngineDef) -> gyujtes.Forras:
+    return gyujtes.Forras(
+        source_type=SOURCE_TYPE,
+        actor=ACTOR,
+        rokon_actorok=(ACTOR,),
+        id_mezok=("url",),
+        url_prefix="serp",
+        payload=lambda lek, maradek: {
+            "keyword": lek.term,
+            "limit": str(min(maradek, TALALAT_KERESESENKENT)),
+            "country": "HU",
+            "hl": "hu",
+        },
+        kibont=_kibont,
+        feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(cur, rekord, resz, engine),
+    )
+
+
+def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 40,
+           dry: bool = False, refresh_days: int = 30, force: bool = False,
+           verbose: bool = True) -> dict:
+    """Keresesi talalatok betoltese. Folytatolagos, mint a Maps-ingest."""
+    stats = {"lekerdezes": 0, "talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
+             "kihagyva": 0, "kihagyott_kereses": 0, "hatralevo": 0}
+
+    futott = set() if force else gyujtes.mar_lefutott(
+        engine.key, (ACTOR,), refresh_days)
+    varo = [k for k in keresesek if (k, "") not in futott]
+    stats["kihagyott_kereses"] = len(keresesek) - len(varo)
+
+    if dry:
+        print(f"[SZARAZ] {len(varo)} kereses futna, max {max_results} talalat:")
+        for k in varo:
+            print(f"    {k!r}")
+        if stats["kihagyott_kereses"]:
+            print(f"\n  {stats['kihagyott_kereses']} kereses KIHAGYVA "
+                  f"({refresh_days} napon belul mar lefutott).")
+        print(f"\n  Becsult koltseg: ~${len(varo) * 0.0005:.4f}  "
+              f"(~$0.0005/kereses)")
+        print("  Ez NEM kolt. Eles futas: a --dry nelkul.")
+        return stats
+
+    if not varo:
+        print(f"Minden kereses lefutott mar {refresh_days} napon belul.")
+        return stats
+
+    lekerdezesek = [gyujtes.Lekerdezes(term=k, location="") for k in varo]
+    gyujtes.futtat(_forras(engine), engine, lekerdezesek, max_results, stats,
+                   verbose=verbose)
+
+    if verbose:
+        print(f"\n  kereses={stats['lekerdezes']}  talalat={stats['talalat']}")
+        print(f"  uj ceg={stats['uj_ceg']}  mar ismert={stats['mar_ismert']}  "
+              f"kihagyva={stats['kihagyva']} (katalogus/cikk)")
+    return stats
+
+
+def potlas(engine: EngineDef, dry: bool = False) -> dict:
+    """A mar kifizetett, de ceghez nem kotott keresesi talalatok."""
+    return gyujtes.potlas(_forras(engine), engine, dry=dry,
+                          cimke=lambda ny: str(ny.get("title") or ny.get("url") or "?"))

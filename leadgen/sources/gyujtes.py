@@ -100,6 +100,12 @@ class Forras:
 
     `elokeszit`  -- (rekordok) -> None, opcionalis. Itt fut minden lassu,
         kulso munka (domain-feloldas), a tranzakcion KIVUL.
+
+    `kibont`     -- (dataset item-ek) -> rekordok, opcionalis. Nem minden
+        actor ad egy-rekord-egy-item szerkezetet: a SERP actor peldaul
+        oldalanként ad egy itemet, benne egy `results` tombbel, ES a vegen
+        meg egy OSSZESITO itemet is, ami mindent megismetel. Kibontas nelkul
+        minden talalat ketszer kerulne be.
     """
     source_type: str
     actor: str
@@ -109,6 +115,7 @@ class Forras:
     payload: Callable[[Lekerdezes, int], dict[str, Any]]
     feldolgoz: Callable[[Any, NyersRekord, dict], None]
     elokeszit: Callable[[list[NyersRekord]], None] | None = None
+    kibont: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None
 
 
 def mar_lefutott(engine_key: str, rokon_actorok: Sequence[str],
@@ -198,6 +205,8 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
         # ⚠️ NINCS NYITOTT DB-KAPCSOLAT EZEN A SORON. Lasd a modul fejlecet.
         items = apify.run_actor(forras.actor, forras.payload(lek, maradek),
                                 verbose=verbose, run_indult=_feljegyez)
+        if forras.kibont is not None:
+            items = forras.kibont(items)
         stats["lekerdezes"] += 1
         maradek -= len(items)
 
