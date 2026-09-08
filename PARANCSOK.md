@@ -55,6 +55,8 @@ mutatja, hogy fogy a sor:
 | `ingest lookalike --dry` | megmutatja, mit keresne — nem költ |
 | `lookalike seeds` | keresőkifejezések készítése a mai fájdalmakból (AI, olcsó) |
 | `lookalike list` | mi áll készen, és melyik fájdalomból |
+| `fix-names` | **ingyenes** — a Google találat címéből származó cégnevek javítása a már letöltött oldalból |
+| `fix-names --dry` | megmutatja, mit írna át |
 | `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan Maps-találatok pótlása |
 | `ingest potlas --engine ops_pain` | ugyanaz az álláshirdetésekre |
 | `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |

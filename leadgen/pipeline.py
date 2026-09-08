@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import db, enrich, labels
+from . import db, enrich, labels, normalize
 from .engines import EngineDef
 
 
@@ -20,15 +20,19 @@ from .engines import EngineDef
 
 def run_enrich(limit: int = 25, verbose: bool = True) -> dict:
     """A `new` statuszu cegek weboldalanak feldolgozasa."""
-    stats = {"feldolgozva": 0, "sikeres": 0, "hiba": 0, "kapcsolat": 0, "domain_nelkul": 0}
+    stats = {"feldolgozva": 0, "sikeres": 0, "hiba": 0, "kapcsolat": 0,
+             "domain_nelkul": 0, "nev_javitva": 0}
 
     rows = db.query(
         """
-        select id, company_name, normalized_domain, domain,
-               scored_at, personalization, campaign
-          from companies
-         where status = 'new'
-         order by signal_score desc nulls last, first_seen_at
+        select c.id, c.company_name, c.normalized_domain, c.domain,
+               c.scored_at, c.personalization, c.campaign,
+               exists (select 1 from company_labels cl
+                        where cl.company_id = c.id
+                          and cl.label = 'provisional_name') as nev_ideiglenes
+          from companies c
+         where c.status = 'new'
+         order by c.signal_score desc nulls last, c.first_seen_at
          limit %s
         """,
         (limit,),
@@ -76,6 +80,44 @@ def run_enrich(limit: int = 25, verbose: bool = True) -> dict:
                 )
                 stats["hiba"] += 1
                 continue
+
+            # ─── CEGNEV JAVITASA A LETOLTOTT OLDALBOL ────────────────
+            #
+            # A `serp.py` a Google TALALAT CIMEBOL veszi a nevet, mert az
+            # ingest pillanataban nincs mas -- es az gyakran OLDALCIM:
+            # "Rolunk", "Szerviz", "Kezdolap". A level igy "Tisztelt Rolunk
+            # Csapata!" alakban indulna.
+            #
+            # ⚠️ CSAK A GYANUS NEVET IRJUK FELUL. Egy Mapsrol vagy
+            # cegjegyzekbol szarmazo nev pontosabb, mint amit egy `<title>`-bol
+            # kitalalunk -- azt nem cserelhetjuk le csendben.
+            # ⚠️ CSAK A FORRAS JELZESERE JAVITUNK, NEM HEURISZTIKARA.
+            #
+            # Eles proba (2026-09-08): a "gyanus-e a nev" heurisztikara
+            # inditva 42 ceg jott vissza, es a tobbsegnek MAPSROL szarmazo,
+            # HELYES neve volt. A csere rosszabbat adott volna:
+            #     "Kontraszt Web es Video Studio" -> "videofelvetel keszites"
+            #     "Dog and Pony online marketing" -> "Marketingtanacsado"
+            # A Maps a ceg VALODI nevet adja, csak hosszan -- azt egy
+            # `<title>`-darabbal lecserelni mindig rontas.
+            #
+            # A `provisional_name` cimket viszont a SERP-forras teszi ra, ahol
+            # BIZTOSAN tudjuk, hogy a nev a Google talalat cimebol jott.
+            ideiglenes = bool(row.get("nev_ideiglenes"))
+            if ideiglenes:
+                uj_nev = enrich.cegnev_a_crawlbol(
+                    extract.site_name, extract.title, domain)
+                if uj_nev and uj_nev != row["company_name"]:
+                    cur.execute(
+                        "update companies set company_name = %s, name_key = %s "
+                        " where id = %s",
+                        (uj_nev, normalize.normalize_company_name(uj_nev),
+                         row["id"]))
+                    stats["nev_javitva"] = stats.get("nev_javitva", 0) + 1
+                    if verbose:
+                        print(f"      nev: {row['company_name']!r} -> {uj_nev!r}")
+                if ideiglenes:
+                    labels.clear_label(cur, row["id"], "provisional_name")
 
             for email, email_type, source_kind in enrich.pick_contacts(extract, domain):
                 cur.execute(
@@ -131,6 +173,72 @@ def run_enrich(limit: int = 25, verbose: bool = True) -> dict:
     if verbose:
         print(f"\n  feldolgozva={stats['feldolgozva']} sikeres={stats['sikeres']} "
               f"hiba={stats['hiba']} uj kapcsolat={stats['kapcsolat']}")
+    return stats
+
+
+def nevek_javitasa(limit: int = 200, dry: bool = False,
+                   verbose: bool = True) -> dict:
+    """A gyanus cegnevek javitasa a MAR LETOLTOTT oldal adataibol.
+
+    ⚠️ NEM CRAWLOL UJRA -- a `sources.raw_signal`-bol dolgozik, amit az
+    `enrich` mar elmentett. Ingyenes, es barmikor ujrafuttathato.
+
+    MIKOR KELL: a `serp.py` a Google talalat cimebol veszi a nevet
+    ("Rolunk", "Szerviz"), es a nev-javitas csak 2026-09-08-tol fut az
+    enrich reszekent. A KORABBAN bekerult cegeknel utolag kell atvezetni.
+    """
+    stats = {"vizsgalt": 0, "javitva": 0, "valtozatlan": 0}
+    # ⚠️ CSAK AZ IDEIGLENES VAGY GYANUS NEVEKET NEZZUK. Egy eles proba
+    # mutatta meg, miert (2026-09-08): szures nelkul 42 ceg jott vissza, es a
+    # tobbsegnek MAPSROL szarmazo, HELYES neve volt -- a csere rosszabbat
+    # adott volna ("Kontraszt Web es Video Studio" -> "videofelvetel
+    # keszites"). A Maps a ceg valodi nevet adja, csak hosszan.
+    # ⚠️ A SZURES AZ SQL-BEN VAN, NEM A CIKLUSBAN. Elobb a `limit` vagta le a
+    # listat, es CSAK UTANA szurtunk a cimkere -- mivel a rendezes a
+    # legregebbi ceggel kezd, a frissen bekerult (es eppen javitando) cegek
+    # a limiten kivul estek. A parancs igy "0 javitva"-t jelentett, holott
+    # volt mit javitani.
+    rows = db.query("""
+        select c.id, c.company_name, c.normalized_domain, s.raw_signal
+          from companies c
+          join sources s on s.company_id = c.id
+                        and s.source_type = 'website_crawl'
+         where exists (select 1 from company_labels cl
+                        where cl.company_id = c.id
+                          and cl.label = 'provisional_name')
+         order by c.first_seen_at
+         limit %s
+    """, (limit,))
+
+    for row in rows:
+        stats["vizsgalt"] += 1
+        rs = row["raw_signal"] or {}
+        uj_nev = enrich.cegnev_a_crawlbol(
+            rs.get("site_name") or "", rs.get("title") or "",
+            row["normalized_domain"] or "")
+        if not uj_nev or uj_nev == row["company_name"]:
+            # A nev mar helyes -- a cimke lekerul, hogy ne nezzuk ujra.
+            stats["valtozatlan"] += 1
+            if not dry:
+                db.execute("delete from company_labels where company_id = %s "
+                           "  and label = 'provisional_name'", (row["id"],))
+            continue
+        if verbose:
+            print(f"  {str(row['company_name'])[:28]:<30} -> {uj_nev[:38]}")
+        if dry:
+            stats["javitva"] += 1
+            continue
+        db.execute(
+            "update companies set company_name = %s, name_key = %s where id = %s",
+            (uj_nev, normalize.normalize_company_name(uj_nev), row["id"]))
+        db.execute("delete from company_labels where company_id = %s "
+                   "  and label = 'provisional_name'", (row["id"],))
+        stats["javitva"] += 1
+
+    if verbose:
+        print(f"\n  gyanus nev={stats['vizsgalt']}  javitva={stats['javitva']}  "
+              f"mar helyes volt={stats['valtozatlan']}"
+              + ("   [SZARAZ -- nem irtam]" if dry else ""))
     return stats
 
 

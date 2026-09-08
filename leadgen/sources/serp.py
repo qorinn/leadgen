@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import blocklist, db, normalize, storage
+from .. import blocklist, db, labels, normalize, storage
 from ..engines import EngineDef
 from . import gyujtes
 
@@ -169,6 +169,17 @@ def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict,
          engine.campaign, engine.best_offer, engine.base_score))
     company_id = cur.fetchone()["id"]
     storage.link_source(cur, rekord.source_id, company_id)
+    # ⚠️ A NEV ITT MEG IDEIGLENES. A Google talalat CIME gyakran oldalcim
+    # ("Rolunk", "Szerviz", "Buszberles Debrecen"), nem cegnev -- de az
+    # ingest pillanataban nincs jobb forrasunk. Az `enrich` a letoltott
+    # oldalbol javitja, es akkor torli ezt a cimket.
+    #
+    # MIERT CIMKE, ES NEM A "gyanus-e a nev" heurisztika: az oldalcim NEM
+    # mindig latszik gyanusnak. A "Buszberles Debrecen" harom rendes szo,
+    # nevelo es irasjel nelkul -- semmilyen szabaly nem fogja meg. Itt
+    # viszont BIZTOSAN tudjuk, hogy honnan jott.
+    labels.set_label(cur, company_id, "provisional_name",
+                     {"from": "serp_title"}, source_id=rekord.source_id)
     _szamlal("uj_ceg")
 
 

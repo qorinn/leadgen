@@ -290,6 +290,27 @@ nem volt email címük. Az `enrich` után kiment volna, jóváhagyás nélkül.
 **Új kampány élesítése: szöveg átírása → `preview.py` → felvétel az
 `APPROVED_CAMPAIGNS`-ba.** Tesztsor őrzi, hogy a vázlatok ne legyenek benne.
 
+**A SERP-ből jövő cégnév IDEIGLENES, és ezt címke jelzi — nem heurisztika.**
+A `serp.py` a Google találat *címéből* veszi a nevet, mert az ingest
+pillanatában nincs más, és az gyakran oldalcím („Rólunk", „Szerviz",
+„Buszbérlés Debrecen"). A levél így *„Tisztelt Rólunk Csapata!"* alakban
+indulna. Az `enrich` a letöltött oldalból javítja
+([enrich.cegnev_a_crawlbol](leadgen/enrich.py)), **de csak a
+`provisional_name` címkével jelölt cégeknél**.
+
+Miért nem a „gyanús-e a név" heurisztikára indul: éles próba (2026-09-08)
+szerint arra 42 cég jött vissza, és a többségüknek **Mapsről származó, helyes**
+neve volt — a csere rosszabbat adott volna (*„Kontraszt Web és Videó Stúdió"* →
+*„videófelvétel készítés"*). A Maps a cég valódi nevét adja, csak hosszan.
+A címke viszont ott keletkezik, ahol **biztosan tudjuk**, hogy oldalcímből jött.
+
+Két dolog, ami ebből nem látszik: (1) a **domain dönti el**, melyik `<title>`
+darab a cégnév — hol az első, hol a második (*„Buszbérlés Debrecen | Jámbor
+Busz"* vs. *„Cezár Tours - Autóbuszos személyszállítás"*); (2) az
+`og:site_name` **sem mentes** a szolgáltatás-szavaktól (mérve: literálisan
+*„JámborBusz Buszbérlés Buszrendelés Debrecen"*), ezért azt is a domainig
+vágjuk.
+
 **Az `ops_lookalike` az EGYETLEN engine, ami nem bizonyítékból indul — és
 ezért külön szabályok vonatkoznak rá.** Minden más engine a cég *saját*
 weboldalából vagy *saját* álláshirdetéséből dolgozik. Itt a fájdalom egy

@@ -104,6 +104,9 @@ class SiteExtract:
     error: str = ""
     status: int = 0
     title: str = ""
+    # Az `og:site_name` LITERALISAN a ceg/oldal neve -- pont erre valo meta-
+    # tag. Ahol kitoltottek, ott megbizhatobb, mint a `<title>` darabolasa.
+    site_name: str = ""
     meta_description: str = ""
     emails: list[str] = field(default_factory=list)
     email_kind: dict[str, str] = field(default_factory=dict)   # email -> 'mailto'|'text'
@@ -122,7 +125,8 @@ class SiteExtract:
 
     def as_json(self) -> dict:
         return {
-            "title": self.title, "meta_description": self.meta_description,
+            "title": self.title, "site_name": self.site_name,
+            "meta_description": self.meta_description,
             "emails": self.emails, "email_kind": self.email_kind,
             "phones": self.phones, "socials": self.socials,
             "pages_found": self.pages_found, "tech": self.tech,
@@ -181,6 +185,191 @@ def _cache_write(domain: str, key: str, html: str) -> None:
     d = config.CACHE_DIR / domain
     d.mkdir(parents=True, exist_ok=True)
     (d / f"{key}.html").write_text(html, encoding="utf-8")
+
+
+# ─── Cegnev a letoltott oldalbol ───────────────────────────────────────────
+#
+# MIERT KELL: a `serp.py` a Google TALALAT CIMEBOL veszi a cegnevet, mert az
+# ingest pillanataban nincs mas. Csakhogy a talalat cime gyakran OLDALCIM:
+#
+#     "Rólunk - Megbízható partner..."      -> "Rólunk"
+#     "Szerviz - Auditker Kft."             -> "Szerviz"
+#     "Kecskeméti Területi Központ - AGROTEC" -> "Kecskeméti Területi Központ"
+#
+# A level igy "Tisztelt Rólunk Csapata!" alakban indulna. Az `enrich` viszont
+# UGYIS letolti az oldalt -- onnan a valodi nev kideritheto, ingyen.
+#
+# ⚠️ CSAK A GYANUS NEVET IRJUK FELUL. Egy Mapsrol vagy cegjegyzekbol szarmazo
+# nev pontosabb, mint amit egy `<title>`-bol kitalalunk.
+
+# Ezek OLDALCIMEK, nem cegnevek. Ha a nev CSAK ezekbol all, gyanus.
+_OLDALCIM_SZAVAK = {
+    "rolunk", "kezdolap", "fooldal", "nyitooldal", "home", "about",
+    "about us", "kapcsolat", "contact", "szolgaltatasok", "szolgaltatasaink",
+    "szerviz", "termekek", "referenciak", "galeria", "hirek", "blog", "arak",
+    "bemutatkozas", "udvozoljuk", "cegunkrol", "impresszum", "kosar",
+    "belepes", "regisztracio", "allasok", "karrier", "gyik", "elerhetoseg",
+    "elerhetosegek", "menu", "start", "index", "webshop", "araink",
+}
+
+# A jogi forma a LEGEROSEBB jel: ahol ez szerepel, az szinte biztosan cegnev.
+_JOGI_FORMA = ("kft", "zrt", "bt", "nyrt", "kkt", "ev", "e.v", "kht", "gmbh",
+               "ltd", "s.r.o", "kg", "ag", "nonprofit")
+
+# A `<title>` tipikus elvalasztoi.
+_CIM_ELVALASZTOK = ("|", "–", "—", " - ", "·", "•", "::", " :: ", ">>")
+
+
+def _lapos(szoveg: str) -> str:
+    """Ekezet nelkul, kisbetusen, szokoz/irasjel nelkul -- domain-osszevetesre."""
+    from .normalize import strip_accents
+    return "".join(ch for ch in strip_accents(szoveg.lower()) if ch.isalnum())
+
+
+def _oldalcim_e(szoveg: str) -> bool:
+    """Oldalcim-e (nem cegnev)?"""
+    from .normalize import strip_accents
+    tiszta = strip_accents(szoveg.lower()).strip(" .:-\u2013\u2014|")
+    if not tiszta or tiszta in _OLDALCIM_SZAVAK:
+        return True
+    # Fiok/telephely megjelolese: a CEG neve nem ez, hanem ami mellette all.
+    # Merve: "Kecskemeti Teruleti Kozpont - AGROTEC Magyarorszag" -- a bal
+    # oldal a telephely, a jobb a ceg.
+    return any(jel in tiszta for jel in
+               ("teruleti kozpont", "telephely", "fioktelep", "uzlet",
+                "aruhaz", "szervizpont", "atvetel"))
+
+
+def _van_jogi_forma(szoveg: str) -> bool:
+    from .normalize import strip_accents
+    szavak = strip_accents(szoveg.lower()).replace(".", " ").split()
+    return any(sz in _JOGI_FORMA for sz in szavak)
+
+
+def gyanus_cegnev(nev: str) -> bool:
+    """Igaz, ha a nev valoszinuleg OLDALCIM vagy szlogen, nem cegnev."""
+    nev = (nev or "").strip()
+    if not nev:
+        return True
+    if _van_jogi_forma(nev):
+        return False          # "Auditker Kft." biztosan nev
+    if _oldalcim_e(nev):
+        return True
+    # ⚠️ A HOSSZ ONMAGABAN NEM GYANUS -- EZT EGY ELES PROBA MUTATTA MEG.
+    #
+    # Az elso valtozat a 4 szonal hosszabb nevet gyanusnak vette. A 42
+    # talalatbol viszont a tobbseg Google Mapsrol szarmazo, HELYES nev volt
+    # ("Online Marketing Wings Digitalis Ugynokseg"), es a csere ROSSZABBAT
+    # adott volna: "Kontraszt Web es Video Studio" -> "videofelvetel
+    # keszites". A Maps a ceg valodi nevet adja, csak hosszan.
+    #
+    # Amit a gyakorlatban a SZLOGEN arul el, az a NEVELO: a magyar cegnevek
+    # szinte soha nem tartalmaznak onallo "a"/"az" szot, egy leiras viszont
+    # majdnem mindig ("Megbizhato partner A mezogazdasagi gepek vilagaban").
+    from .normalize import strip_accents
+    szavak = strip_accents(nev.lower()).replace(",", " ").split()
+    if "a" in szavak or "az" in szavak:
+        return True
+    # A "!"/"?" csak MONDATVEGI irasjelkent gyanus. A "Hi!Agency" markanev
+    # kozepen tartalmaz felkialtojelet -- az nem mondat.
+    import re as _re
+    if _re.search(r"[!?](\s|$)", nev):
+        return True
+    # Csak a tenyleg mondat-hosszu szoveg gyanus.
+    return len(szavak) > 7
+
+
+def _domainbol_nev(domain: str) -> str:
+    """Vegso tartalek: `kocsisfiverek.hu` -> `Kocsisfiverek`.
+
+    Nem szep, de MINDIG jobb, mint a "Tisztelt Rolunk Csapata!".
+    """
+    torzs = (domain or "").split(".")[0].replace("-", " ").strip()
+    return torzs[:1].upper() + torzs[1:] if torzs else ""
+
+
+def _domainig_vagva(darab: str, torzs: str) -> str:
+    """A markanev kivagasa a szolgaltatas-szavak elol.
+
+    A `<title>` gyakran elvalaszto NELKUL fuzi ossze a markanevet es a
+    szolgaltatast. Merve elesben (2026-09-08, jamborbusz.hu):
+
+        "JamborBusz Buszberles Buszrendeles Debrecen"
+
+    Ez egyetlen darab, es a domain-egyezes miatt helyesen ki is valasztjuk --
+    de a megszolitas igy "Tisztelt JamborBusz Buszberles Buszrendeles
+    Debrecen Csapata!" lenne.
+
+    A domain viszont megmondja, hol er veget a nev: a LEGROVIDEBB szo-elotag,
+    ami meg lefedi a domain torzset, maga a markanev.
+    """
+    szavak = darab.split()
+    for i in range(1, len(szavak) + 1):
+        elotag = _lapos(" ".join(szavak[:i]))
+        if elotag and (elotag == torzs or torzs in elotag):
+            return " ".join(szavak[:i])
+    return darab
+
+
+def cegnev_a_crawlbol(site_name: str, title: str, domain: str) -> str:
+    """A valodi cegnev a letoltott oldalbol. Ures sztring, ha nem derul ki.
+
+    A sorrend a MEGBIZHATOSAG szerint megy, nem kenyelem szerint:
+
+      1. `og:site_name` -- literalisan erre valo meta-tag
+      2. a `<title>` olyan darabja, ami EGYEZIK A DOMAINNEL
+      3. a `<title>` olyan darabja, amiben JOGI FORMA van (Kft., Zrt., ...)
+      4. az elso darab, ami nem oldalcim es nem szlogen
+      5. a domain torzse
+
+    ⚠️ A 2. LEPCSO A LEGERTEKESEBB, ES EZ NEM VOLT NYILVANVALO. A `<title>`
+    darabjai kozul tobb is "nev-szeru" lehet, es a sorrend nem segit:
+
+        "Buszberles Debrecen | Jambor Busz"   -> a MASODIK a ceg
+        "Kecskemeti Teruleti Kozpont - AGROTEC" -> a MASODIK a ceg
+        "Cezar Tours - Autobuszos szemelyszallitas" -> az ELSO a ceg
+
+    A domain viszont majdnem mindig a ceg nevebol keszult, tehat az
+    egyezes eldonti. Merve a fenti harom eseten: mind a harom helyes.
+    """
+    torzs_elore = _lapos((domain or "").split(".")[0])
+    if site_name and not gyanus_cegnev(site_name):
+        # ⚠️ AZ `og:site_name` SEM MENTES A SZOLGALTATAS-SZAVAKTOL. Merve
+        # elesben (2026-09-08, jamborbusz.hu): az `og:site_name` szo szerint
+        # "JamborBusz Buszberles Buszrendeles Debrecen" volt. Ezt a
+        # meta-tagot a legtobb oldal a `<title>`-bol masolja, tehat ugyanugy
+        # vagni kell.
+        tiszta = site_name.strip()
+        lapos = _lapos(tiszta)
+        if torzs_elore and (lapos in torzs_elore or torzs_elore in lapos):
+            return _domainig_vagva(tiszta, torzs_elore)
+        return tiszta
+
+    darabok: list[str] = [title or ""]
+    for elv in _CIM_ELVALASZTOK:
+        uj: list[str] = []
+        for d in darabok:
+            uj.extend(d.split(elv))
+        darabok = uj
+    # ⚠️ A PONTOT NEM VAGJUK LE a vegerol: az "Auditker Kft." pontja a nev
+    # resze, nelkule "Auditker Kft" lesz belole.
+    darabok = [d.strip(" :-\u2013\u2014|\u00b7\u2022>") for d in darabok]
+    darabok = [d for d in darabok if d]
+
+    torzs = torzs_elore
+    jok = [d for d in darabok if not gyanus_cegnev(d)]
+
+    if torzs:
+        for d in jok:
+            lapos = _lapos(d)
+            if lapos and (lapos in torzs or torzs in lapos):
+                return _domainig_vagva(d, torzs)
+    for d in jok:
+        if _van_jogi_forma(d):
+            return d
+    if jok:
+        return jok[0]
+    return _domainbol_nev(domain)
 
 
 def _tech_fingerprint(html: str, tree: HTMLParser) -> dict:
@@ -409,6 +598,9 @@ def fetch_site(domain: str, original_url: str | None = None,
 
             t = tree.css_first("title")
             out.title = (t.text().strip()[:200] if t else "")
+            og = tree.css_first('meta[property="og:site_name"]')
+            out.site_name = ((og.attributes.get("content") or "").strip()[:120]
+                             if og else "")
             md = tree.css_first('meta[name="description"]')
             # `or ""` ES NEM a `get()` masodik parametere: a selectolax egy
             # URES attributumra (`content=""`) None-t ad vissza, nem ""-t --

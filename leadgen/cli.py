@@ -275,6 +275,11 @@ def _cmd_lookalike(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_fix_names(args: argparse.Namespace) -> int:
+    pipeline.nevek_javitasa(limit=args.limit, dry=args.dry)
+    return 0
+
+
 def _cmd_llm_check(args: argparse.Namespace) -> int:
     if args.summary:
         llmcheck.osszesites()
@@ -762,6 +767,13 @@ def build_parser() -> argparse.ArgumentParser:
     la_sub.add_parser("list", help="mi all keszen").set_defaults(
         func=_cmd_lookalike)
     la.set_defaults(func=_cmd_lookalike, lookalike_cmd=None)
+
+    fn = sub.add_parser(
+        "fix-names",
+        help="INGYENES: gyanus cegnevek javitasa a mar letoltott oldalbol")
+    fn.add_argument("--limit", type=int, default=200)
+    fn.add_argument("--dry", action="store_true", help="csak megmutatja")
+    fn.set_defaults(func=_cmd_fix_names)
 
     lc = sub.add_parser("llm-check",
                         help="eles API-teszt: mukodik-e, es MENNYIBE kerul")

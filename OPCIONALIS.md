@@ -369,6 +369,46 @@ lenne.
 
 ---
 
+### C4. Cég-specifikus személyre szabás a lookalike kampányban — ELHALASZTVA
+
+**Állapot: szándékosan elhalasztva** (2026-09-08, felhasználói döntés):
+*„egyelőre legyen az OPCIONALIS.md-ben, most nem kell, amikor már működik a
+kampány, erre visszatérhetünk, hogy tovább fokozzuk a személyre szabást."*
+
+**Ami most van (v1):** az `ops_lookalike` levél **iparági** mondatot használ,
+amit a `lookalike_seeds.problema` mező tárol — iparáganként egyet, az
+`ops_pain` fájdalmából származtatva. Ez igaz, olcsó (iparáganként egy
+AI-hívás), és nem állít semmit a címzettről.
+
+**Ennek az ára:** a levél szó szerint azonos minden cégnek ugyanabban az
+iparágban, csak a megszólítás más. A többi kampányban a `personalization`
+mondat cégenként változik.
+
+**Ami ebből lehetne (v2):** cégenkénti mondat a **saját weboldalukból**. A
+nyersanyag már megvan — az `enrich` letölti és a `cache/` alá menti az
+oldalt, a `grounding.py` pedig szó szerint ellenőrzi az idézetet.
+
+Az AI olyan idézhető tényt keresne, ami működési összetettségre utal:
+telephelyek száma, flotta/géppark mérete, ügyeleti idő, hogyan lehet
+időpontot kérni. A mondat két részből állna:
+
+> **„A weboldalukon három telephely szerepel"** ← idézet, ellenőrizhető
+> **„— ilyenkor szokott gondot okozni, hogy melyik munka hol tart."** ← általános
+
+Az első fele bizonyíték róluk, a második általános megfigyelés. Egyik sem
+tipp. Ha az idézet nem ellenőrizhető, a mondat kiesik, és visszaesik az
+iparági mondatra — ugyanaz a minta, mint a többi kampányban.
+
+**Kód-előfeltétel:** a `score.py` `_forrasszoveg()` fixen a
+`source_type='profession'`-t olvassa; engine-tudatossá kell tenni, hogy a
+`website_crawl` is forrás lehessen.
+
+**Mikor éri meg:** ha a v1 kampányra érkezik válasz, tehát a szög működik, de
+a válaszarány alacsony. Ha a szög egyáltalán nem működik, ez a munka
+megspórolható.
+
+---
+
 ### C3. Google keresési találatok mint lead-forrás — ✅ MEGÉPÜLT (2026-09-08)
 
 **A felvetés** (2026-09-04): a Google Maps-alapú `agency_partner` motor
