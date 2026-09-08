@@ -217,6 +217,17 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # meg a sajat `ready`/`scored` dontesét.
         Lepes("qualify", ["qualify", "--limit", "50"],
               "minosites (`enriched` -> `ready`/`review`/`scored`)"),
+        # ⚠️ A `qualify` KAMPANYRA SZUR (`where c.campaign = %s`), es az
+        # `--engine` alapertelmezese az `agency_partner`. Egy uj engine
+        # cegei ezert CSAK akkor minosulnek, ha van sajat lepesuk -- e
+        # nelkul orokre `enriched` allapotban allnanak, es senki nem tudna,
+        # miert nem lesz beloluk lead.
+        #
+        # Az `ops_pain` cegei nem itt minosulnek, hanem a `score` lepesben
+        # (AI + evidence grounding), mert ott a hirdetes szovege a bizonyitek.
+        Lepes("qualify-lookalike",
+              ["qualify", "--engine", "ops_lookalike", "--limit", "50"],
+              "a hasonlo cegek minositese (`enriched` -> `ready`/`review`)"),
         Lepes("dead-dev", ["enrich", "dead-dev", "--limit", "50"],
               "8.2: ki keszitette a weboldalt, es el-e meg"),
         Lepes("score", ["score", "--limit", "50"],

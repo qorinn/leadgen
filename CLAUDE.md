@@ -290,6 +290,24 @@ nem volt email címük. Az `enrich` után kiment volna, jóváhagyás nélkül.
 **Új kampány élesítése: szöveg átírása → `preview.py` → felvétel az
 `APPROVED_CAMPAIGNS`-ba.** Tesztsor őrzi, hogy a vázlatok ne legyenek benne.
 
+**A lookalike iparági mondat a keresőkifejezésen keresztül talál a céghez.**
+A `lookalike_seeds.problema` iparáganként egy mondatot tárol; a cég és a mag
+közti kapcsolat a `sources.raw_signal._ingest_context.term` mezőn át áll össze
+(a `gyujtes.futtat` minden nyers rekordba beleírja, melyik keresésből jött).
+**Nem kellett új oszlop a `companies`-ba.** A `run_qualify` egy alkérdéssel
+hozza, és a `raw` dictbe injektálja (`_lookalike_problema`) — az engine
+`personalization` visszahívása `(QualifyResult, dict)`-et kap, DB-hozzáférése
+nincs, és nem is lehet: a minősítés determinisztikus és ingyenes lépés.
+
+**A `ready` lead személyre szabás nélkül is kimegy — ezért címkézzük.**
+A sablon ilyenkor a saját, általános tartalék-mondatára esik vissza: a levél
+nem téves, de teljesen generikus. Az `ops_lookalike`-nál ez különösen számít,
+mert ott az iparági mondat **az egyetlen relevancia-jel**. Mérve 2026-09-08-án:
+15 `ready` leadből 13 így állt (kézi tesztkeresésből jöttek, amihez nincs mag)
+— címke és figyelmeztetés nélkül ez a kiküldésig láthatatlan maradt volna.
+A `qualify` ezért `personalization_missing` címkét tesz rájuk, és külön kiírja
+a darabszámot.
+
 **A SERP-ből jövő cégnév IDEIGLENES, és ezt címke jelzi — nem heurisztika.**
 A `serp.py` a Google találat *címéből* veszi a nevet, mert az ingest
 pillanatában nincs más, és az gyakran oldalcím („Rólunk", „Szerviz",

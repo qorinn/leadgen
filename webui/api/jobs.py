@@ -210,6 +210,12 @@ KATALOGUS: tuple[Parancs, ...] = (
         ("ingest", "potlas", "--engine", "ops_pain"), (),
     ),
     Parancs(
+        "qualify-lookalike", "Minosites: hasonlo cegek",
+        "A Google-keresesbol szarmazo cegek minositese. A cegek NEM kapnak "
+        "levelet: az ops_lookalike kampany nincs jovahagyva.",
+        ("qualify", "--engine", "ops_lookalike"), (_LIMIT,),
+    ),
+    Parancs(
         "ingest-lookalike", "Uj cegek: hasonlo cegek keresese",
         "Google-kereses az ops_pain fajdalmaibol szarmaztatott kifejezesekkel. "
         "A cegek NEM kapnak levelet: az ops_lookalike kampany nincs jovahagyva.",
@@ -264,6 +270,7 @@ LANC_LEPES_JOB_KULCS = {
     "ingest-lookalike": "ingest-lookalike",
     "potlas-lookalike": "ingest-potlas-lookalike",
     "lookalike-seeds": "lookalike-seeds",
+    "qualify-lookalike": "qualify-lookalike",
     "resolve-domains": "resolve-domains",
     "enrich": "enrich",
     "qualify": "qualify",

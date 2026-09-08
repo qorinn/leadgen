@@ -427,13 +427,28 @@ def redo(domain: str) -> RedoResult:
 def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> dict:
     """Az `enriched` cegek minositese az engine kulcsszavai alapjan."""
     stats = {"vizsgalt": 0, "ready": 0, "versenytars": 0, "atnezendo": 0,
-             "nem_fit": 0, "nincs_email": 0}
+             "nem_fit": 0, "nincs_email": 0, "altalanos_level": 0}
 
     rows = db.query(
         """
         select c.id, c.company_name, c.normalized_domain,
                s.raw_signal,
-               (select count(*) from contacts ct where ct.company_id = c.id) as kapcsolatok
+               (select count(*) from contacts ct where ct.company_id = c.id) as kapcsolatok,
+               -- Az IPARAGI mondat a lookalike-kampanyhoz. Mas engine-nel
+               -- NULL, tehat nem zavar: a `sources.source_type='serp'`
+               -- feltetel csak ott teljesul.
+               --
+               -- A ceg -> mag kapcsolat a KERESOKIFEJEZESEN keresztul megy: a
+               -- `gyujtes.futtat` minden nyers rekordba beleirja, melyik
+               -- keresesbol jott (`_ingest_context.term`), a mag pedig tarolja
+               -- a sajat kereseseit. Igy nem kellett uj oszlop a `companies`-ba.
+               (select ls.problema
+                  from sources sr
+                  join lookalike_seeds ls
+                    on ls.aktiv
+                   and ls.keresesek ? (sr.raw_signal->'_ingest_context'->>'term')
+                 where sr.company_id = c.id and sr.source_type = 'serp'
+                 limit 1) as lookalike_problema
           from companies c
           join sources s on s.company_id = c.id and s.source_type = 'website_crawl'
          where c.status = 'enriched' and c.campaign = %s
@@ -445,7 +460,12 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
 
     for row in rows:
         stats["vizsgalt"] += 1
-        raw = row["raw_signal"] or {}
+        raw = dict(row["raw_signal"] or {})
+        # Az engine `personalization` visszahivasa csak `(QualifyResult, dict)`-et
+        # kap -- nincs DB-hozzaferese, es nem is lehet (a minosites
+        # determinisztikus es ingyenes lepes). Ami a mondathoz kell, azt a
+        # lekerdezes hozza, es itt adjuk at.
+        raw["_lookalike_problema"] = row.get("lookalike_problema") or ""
         # A minositeshez a letoltott oldalak szoveget hasznaljuk. A raw_signal
         # csak a kivonatot orzi, ezert a cache-bol olvassuk vissza a szoveget.
         szoveg = _cached_text(row["normalized_domain"])
@@ -528,6 +548,7 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
             stats["nincs_email"] += 1
             continue
 
+        mondat = engine.personalization(q, raw)
         with db.connect() as conn, conn.cursor() as cur:
             cur.execute(
                 """
@@ -539,13 +560,29 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
                        signal_score = signal_score + 10
                  where id = %s
                 """,
-                (engine.personalization(q, raw),
+                (mondat,
                  f"{engine.label} | talalt kulcsszavak: {', '.join(q.hits[:5])}"[:300],
                  row["id"]),
             )
             labels.clear_label(cur, row["id"], "contact_missing")
-            labels.clear_label(cur, row["id"], "personalization_missing")
             labels.clear_label(cur, row["id"], "manual_review")
+            if mondat.strip():
+                labels.clear_label(cur, row["id"], "personalization_missing")
+            else:
+                # ⚠️ READY, DE SZEMELYRE SZABAS NELKUL -- ez LATSZODJON.
+                #
+                # A sablon ilyenkor a sajat, altalanos tartalek-mondatara esik
+                # vissza: a level nem lesz teves, de teljesen generikus. Az
+                # `ops_lookalike`-nal ez kulonosen szamit, mert ott az iparagi
+                # mondat AZ EGYETLEN relevancia-jel.
+                #
+                # Merve (2026-09-08): 15 `ready` lookalike-leadbol 13 igy allt,
+                # mert egy kezi tesztkeresesbol szarmaztak, amihez nincs mag.
+                # Cimke nelkul ez a kikuldesig lathatatlan maradt volna.
+                labels.set_label(cur, row["id"], "personalization_missing",
+                                 {"campaign": engine.campaign,
+                                  "note": "a sablon tartalek-mondata megy ki"})
+                stats["altalanos_level"] = stats.get("altalanos_level", 0) + 1
         stats["ready"] += 1
 
     if verbose:
@@ -554,6 +591,9 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
               f"nincs kampanyszog={stats['nem_fit']}  nincs email={stats['nincs_email']}")
         if stats["atnezendo"]:
             print(f"\n  {stats['atnezendo']} ceg emberi dontesre var: leadgen review")
+        if stats["altalanos_level"]:
+            print(f"\n  ⚠️ {stats['altalanos_level']} `ready` ceg SZEMELYRE SZABAS "
+                  f"NELKUL: a sablon altalanos tartalek-mondata menne ki.")
     return stats
 
 

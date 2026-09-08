@@ -436,17 +436,48 @@ _LOOKALIKE_EXCLUDE = (
     "szoftverfejleszto", "sajat fejlesztoi csapat", "it osztaly",
     # Tul nagy szervezet -> nem KKV
     "multinacionalis", "globalis vallalat", "shared service",
+    # ⚠️ PORTAL, HIROLDAL, KATALOGUS -- EZ A FORRAS SPECIFIKUS BAJA.
+    #
+    # A Google talalati lista nem csak cegeket ad. Az olcso eloszures
+    # (`serp._ceg_e`) a tiltolistat es a melyen linkelt aloldalakat fogja
+    # meg, de egy hircikk a sajat domainjen atmegy rajta. Merve a 35
+    # osszekapcsolt cegen (2026-09-08): "Ezt is megertuk: indul a magyar..."
+    # (cikk) es "Gepipar.sLink.hu" (portal) is bekerult.
+    #
+    # Ezek NEM versenytarsak (`exclude_means_competitor=False`), tehat nem
+    # suppressionbe mennek, hanem `scored` allapotba -- a polcra. Ha egy
+    # tevedesbol kizart ceg megis jo lead, kesobb visszahozhato.
+    "hirdessen nalunk", "mediaajanlat", "cegkereso", "cegadatbazis",
+    "aprohirdetes", "hirdetesfeladas", "hirdetes feladasa", "allasportal",
+    "szerkesztoseg", "foszerkeszto", "regisztralja ceget", "ceglista",
+)
+
+# GYENGE jel: emberi dontesre visz (`review`), nem zar ki. Ezek egy VALODI
+# ceg oldalan is elofordulhatnak (pl. sajat hirek rovat), de egyben a
+# portalok tipikus szavai is.
+_LOOKALIKE_EXCLUDE_SOFT = (
+    "hirportal", "magazin", "blogbejegyzesek", "rovatok",
 )
 
 
 def _lookalike_personalization(q: QualifyResult, row: dict) -> str:
-    """VAZLAT. A valodi mondatot AI irja, a ceg SAJAT weboldalabol.
+    """Az IPARAGI mondat, amit a `lookalike_seeds.problema` tarol.
 
-    ⚠️ EZ A FUGGVENY SZANDEKOSAN NEM ALLIT SEMMIT A FAJDALOMROL. A fajdalom
-    egy masik ceg hirdetesebol szarmazo FELTETELEZES -- rola allitast tenni
-    pontosan az a hiba, ami ellen a `grounding.py` keszult.
+    ⚠️ EZ A MONDAT AZ IPARAGROL SZOL, NEM A CIMZETTROL. A fajdalmat egy MASIK
+    ceg allashirdetesebol ismerjük; errol a cegrol semmit nem tudunk. A
+    mondat ezert altalanos ervenyu megfogalmazasban keszul (lasd a
+    `prompts.LOOKALIKE_SEED_SYSTEM` "problema_altalanos" mezojet), es a
+    sablon is igy hasznalja.
+
+    ⚠️ AZ ERTEKET A `pipeline.run_qualify` INJEKTALJA a `raw` dictbe. A
+    fuggveny szignaturaja `(QualifyResult, dict)` -- nincs DB-hozzaferese,
+    es nem is lehet: a minosites determinisztikus es ingyenes lepes.
+
+    Ha nincs parositott mag (pl. a kereses egy azota kikapcsolt magbol jott),
+    ures sztringet ad -- a sablon ilyenkor a sajat, altalanos tartalek-
+    mondatara esik vissza. A level gyengebb lesz, de SOSEM teves.
     """
-    return ""
+    return (row.get("_lookalike_problema") or "").strip()
 
 
 OPS_LOOKALIKE = EngineDef(
@@ -475,6 +506,10 @@ OPS_LOOKALIKE = EngineDef(
                      "ugyfelszolgalat", "logisztika", "szallitas",
                      "munkalap", "kiszallas", "javitas"),
         exclude_hard=_LOOKALIKE_EXCLUDE,
+        exclude_soft=_LOOKALIKE_EXCLUDE_SOFT,
+        # ⚠️ FALSE: a kizart talalat itt NEM versenytars, csak "nem fit"
+        # (portal, cikk, tul nagy ceg). Suppression helyett `scored` -- a
+        # polcra kerul, es kesobb visszahozhato.
         exclude_means_competitor=False,
     ),
     personalization=_lookalike_personalization,

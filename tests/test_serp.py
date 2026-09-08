@@ -284,3 +284,83 @@ class TestMagok:
         assert "aktiv" not in munkalista, \
             "a munkalista csak az aktiv magokat zarja ki -- az elutasitottak " \
             "igy ujra bekerulnenek"
+
+
+class TestMinosites:
+    """Az `ops_lookalike` cegek minositese es az iparagi mondat."""
+
+    def test_a_lookalike_kap_sajat_qualify_lepest(self):
+        """⚠️ A `qualify` KAMPANYRA SZUR (`where c.campaign = %s`), es az
+        `--engine` alapertelmezese az `agency_partner`. Sajat lepes nelkul
+        ezek a cegek OROKRE `enriched` allapotban allnanak, es senki nem
+        tudna, miert nem lesz beloluk lead."""
+        from leadgen import schedule
+
+        argvk = [l.argv for l in schedule.lepesek()]
+        assert ["qualify", "--engine", "ops_lookalike", "--limit", "50"] in argvk
+
+    def test_a_minosites_az_enrich_UTAN_van(self):
+        from leadgen import schedule
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("enrich") < nevek.index("qualify-lookalike")
+
+    def test_az_iparagi_mondat_a_lekerdezesbol_jon(self):
+        """A mondat a `lookalike_seeds.problema`-bol jon, es a ceg -> mag
+        kapcsolat a KERESOKIFEJEZESEN keresztul all ossze -- nem uj oszlopon.
+        """
+        import inspect
+        from leadgen import pipeline
+
+        forras = inspect.getsource(pipeline.run_qualify)
+        assert "lookalike_seeds" in forras and "_ingest_context" in forras
+        assert "_lookalike_problema" in forras, \
+            "a mondat nem jut el az engine personalization-fuggvenyeig"
+
+    def test_a_personalization_az_injektalt_erteket_adja(self):
+        from leadgen.engines import _lookalike_personalization
+        assert _lookalike_personalization(
+            None, {"_lookalike_problema": "  A szervizeknel gyakran...  "}
+        ) == "A szervizeknel gyakran..."
+
+    def test_mag_nelkul_URES_mondat(self):
+        """Ha nincs parositott mag, a sablon a sajat tartalek-mondatara esik
+        vissza. A level gyengebb lesz, de SOSEM teves."""
+        from leadgen.engines import _lookalike_personalization
+        assert _lookalike_personalization(None, {}) == ""
+
+    def test_a_szemelyre_szabas_nelkuli_READY_lead_LATSZIK(self):
+        """⚠️ EZ A TESZT EGY CSENDES CSAPDAT ELOZ MEG.
+
+        A `ready` lead szemelyre szabas nelkul is kimegy -- a sablon a sajat,
+        altalanos tartalek-mondatara esik vissza. Az `ops_lookalike`-nal ez
+        kulonosen szamit, mert ott az IPARAGI MONDAT az EGYETLEN
+        relevancia-jel: nelkule a level teljesen generikus hideg email.
+
+        Merve (2026-09-08): 15 `ready` leadbol 13 igy allt (kezi
+        tesztkeresesbol szarmaztak, amihez nincs mag). Cimke es figyelmeztetes
+        nelkul ez a kikuldesig lathatatlan maradt volna.
+        """
+        import inspect
+        from leadgen import pipeline
+
+        forras = inspect.getsource(pipeline.run_qualify)
+        assert 'if mondat.strip():' in forras, \
+            "a ready-ag nem nezi, van-e egyaltalan szemelyre szabas"
+        assert "personalization_missing" in forras.split("if mondat.strip():")[1]
+
+    def test_a_portalok_es_cikkek_kizarva(self):
+        """A Google talalati lista nem csak cegeket ad. Az olcso eloszures a
+        tiltolistat fogja meg, de egy hircikk a sajat domainjen atmegy rajta.
+        """
+        from leadgen import engines
+        q = engines.ALL_ENGINES["ops_lookalike"].qualifier
+        for minta in ("cegkereso", "aprohirdetes", "mediaajanlat",
+                      "szerkesztoseg"):
+            assert minta in q.exclude_hard, f"nincs kizarva: {minta}"
+
+    def test_a_kizaras_NEM_versenytars(self):
+        """A portal/cikk nem versenytars: `scored` allapotba kerul (polcra),
+        nem suppressionbe -- onnan visszahozhato."""
+        from leadgen import engines
+        assert engines.ALL_ENGINES["ops_lookalike"].qualifier \
+            .exclude_means_competitor is False

@@ -1164,11 +1164,14 @@ küld levelet. Ami hiányzik hozzá:
 
 | Mi hiányzik | Kié |
 |---|---|
-| a cégnevek javítása (most a Google találat címéből jönnek, néha „Rólunk") | a fejlesztés |
-| AI-mondatgenerátor, ami a cég **saját weboldalából** idéz | a fejlesztés |
-| minősítés: mikor jó egy ilyen lead | a fejlesztés |
-| **a három levélszöveg megírása** | **te** |
+| ~~a cégnevek javítása~~ | ✅ kész (2026-09-08) |
+| ~~minősítés: mikor jó egy ilyen lead~~ | ✅ kész (2026-09-08) |
+| ~~az iparági mondat bekötése a levélbe~~ | ✅ kész (2026-09-08) |
+| **a három levélszöveg átírása** | **te** |
 | a kampány jóváhagyása (`APPROVED_CAMPAIGNS`) | te |
+
+A cég-specifikus mondat (a saját weboldalukból) szándékosan elhalasztva —
+lásd [OPCIONALIS.md](OPCIONALIS.md) C4.
 
 ---
 
