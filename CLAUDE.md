@@ -400,6 +400,41 @@ mondat, maximum 70 szó"* — a bővítések rétegződtek egymásra. A modell
 ilyenkor nem hibázik hangosan, csak kiszámíthatatlan hosszúságút ad.
 Prompt bővítésekor **a régi utasítást is javítsd**, ne csak told hozzá az újat.
 
+**Az `ops_pain` levél megnevezi a forrását, és emiatt a mondatszám
+kampányfüggő.** 2026-09-08-ig a kampány szándékosan *nem* hivatkozott az
+álláshirdetésre („megfigyelt-érzést kelt"). Élesben a fordítottja látszott: az
+AI-mondat nagyon konkrét volt a problémáról, de semmi nem támasztotta alá,
+miből gondoljuk — és ettől lett furcsa az egész levél. A felhasználó döntése
+alapján a levél első mondata most megnevezi a hirdetést és a pozíciót, a
+személyre szabott mondat pedig **csak a problémáról szól** — az irányt a
+sablon saját, statikus bekezdése mondja ki. Három dolog, ami ebből nem
+látszik egyetlen fájlból:
+
+- **A `prompts.ROVID_KAMPANYOK` hat prompt-részt vált egyszerre** — feladat,
+  példák, hossz-szabály, idézet-szabály, óvatosság, sablon-tiltás
+  (`prompts._alap()`). Négy ezek közül a két változatban **ellentétes**: a
+  rövid változat első mondata szándékosan visszamondja a hirdetést (ez a
+  bizonyíték), a hosszabb változat viszont tiltja. Egy listában a modell két
+  ellentétes utasítást kapna, és csendben találgatna. Tesztsor őrzi, hogy a
+  kötött mondatszám ne maradjon ott.
+- **Amit a levél állíthat, az csak az, hogy MI ÁLL A HIRDETÉSBEN.** Az „is
+  ide tartozik" / „is a feladatok közé tartozik" alak tényként állítja, mi
+  tartozik a munkakörbe — azt nem tudjuk. Helyette „A feladatok között … is
+  szerepel". A gondolatjel ugyanígy tiltott: két gondolat két mondat, a
+  gondolatjellel összeragasztott változat gépiesen hat. Mindkettő
+  felhasználói javítás, valós kimeneteken (2026-09-08).
+- **A pozíció címét nem ragozzuk, hanem idézőjelbe tesszük** — a magyar
+  ragozás ezekre a címekre gépileg nem megbízható („Szervizkoordinátor /
+  műszaki szerviz diszpécser" + „-i"?). A határozott névelőt viszont
+  **kiszámoljuk** a cím kezdőhangjából (`templates._nevelo`), mert az „a(z)"
+  alak űrlapszerű. A zárójeles kiegészítést az exportáló oldal vágja le
+  (`normalize.pozicio_cim`): a 49 letöltött hirdetésből 8-ban volt zárójel, és
+  azok jellemzően nem a levélbe való részletek („(12 órás munkarend)").
+- **Az export a LEGFRISSEBB profession-forrás címét viszi** — ugyanazt a sort,
+  amiből a `score.py` a mondatot irattatta és amit a `check-ads` ellenőriz. Ha
+  ez a három elcsúszna, a levél egy másik hirdetésre hivatkozna, mint amiről a
+  mondata szól.
+
 **Minden LLM-hívás tokenjeit MI számoljuk** ([leadgen/pricing.py](leadgen/pricing.py)),
 mert a szolgáltatók dashboardja lassan frissül és **összevonja a modelleket** —
 egy bake-off ettől értelmetlen lenne. A `score`, a `classify-replies` és az

@@ -200,3 +200,28 @@ def normalize_email(raw: str) -> str | None:
 def email_domain(raw: str) -> str | None:
     addr = normalize_email(raw)
     return normalize_domain(addr.split("@")[-1]) if addr else None
+
+
+# ── Allashirdetes-cim (`ops_pain` levelek nyitomondata) ────────────────────
+#
+# A cim SZO SZERINT bekerul a kimeno levelbe ("A profession.hu-n lattam a
+# ... pozicióra kiirt hirdetesuket"), ezert nem eleg, hogy adatnak jo:
+# olvashato mondatreszne kell lennie.
+#
+# MIERT NEM RAGOZZUK: a magyar ragozas ezekre a cimekre gepileg nem
+# megbizhato ("Szervizkoordinator / muszaki szerviz diszpecser" + "-i"?),
+# ezert a sablon idezojelbe teszi a cimet, valtozatlan alakban.
+#
+# AMIT VAGUNK: a zarojeles kiegeszites. Merve a 49 letoltott hirdetesen:
+# 8 cimben volt zarojel, es azok tulnyomoreszt a levelbe NEM valo reszletek
+# ("(12 oras munkarend)", "(Erd-Budaors vonzaskorzete)", "(Castrol)").
+# Egy eset veszit vele informaciot: "Biztonsagi or (Diszpecser)" ->
+# "Biztonsagi or" -- ez tudatosan vallalt ar a tobbi 7 miatt.
+_ZAROJEL_RE = re.compile(r"\s*\([^()]*\)")
+
+
+def pozicio_cim(raw: str) -> str:
+    """A hirdetes cime levelbe teheto alakban. Ures bemenet -> ures sztring."""
+    cim = _ZAROJEL_RE.sub("", raw or "")
+    cim = re.sub(r"\s+", " ", cim).strip(" -–—:,/;\t")
+    return cim

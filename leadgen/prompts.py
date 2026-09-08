@@ -174,6 +174,45 @@ Egy hideg üzleti email személyre szabott részét írod meg magyarul.
 KI ÍRJA A LEVELET: egy fejlesztő. Amit csinál:
 {szolgaltatasok}
 
+{feladat}
+
+SZABÁLYOK:
+{hossz_szabalyok}{idezet_szabaly}- ne állíts olyan tényt, ami nincs az idézetben (hány telephely, hány ember)
+- ne találj ki konkrét működési részletet sem (pl. papír, több eszköz,
+  késések, egyeztetések), ha azt sem az idézet, sem a megadott fájdalompont
+  nem tartalmazza
+{ovatossag_szabaly}{irany_szabaly}- ne dicsérj, ne hízelegj, ne minősítsd őket vagy a versenytársaikat
+{ajanlat_szabaly}- NE bagatellizálj olyan munkát, ahol emberi biztonság a tét (mentés,
+  vagyonvédelem, egészségügy) — ott visszafogottan fogalmazz
+- a cégnevet RÖVIDÍTVE írd: "Kft.", "Zrt.", "Bt."
+- természetes, hétköznapi magyar; ne legyen hivataloskodó
+{sablon_szabaly}- ne kezdd azzal, hogy "Láttam, hogy...", "Az álláshirdetésükben...",
+  "A [munka] azt jelenti...", "A gyakorlatban..."
+- NE TALÁLD KI, honnan az információ. A FORRÁS mezőben megkapod.
+
+KIMENET: {kimenet}, semmi más."""
+
+
+# ⚠️ A MONDATOK SZAMA KAMPANYFUGGO, ES EZ NEM STILUS-KERDES.
+#
+# 2026-09-08-ig minden kampany ketmondatos mondatot kapott: FAJDALOM + IRANY.
+# Az `ops_pain` sablonja azota SAJAT, statikus irany-bekezdest tartalmaz
+# ("Egyedi belso rendszereket fejlesztek..., pontosan az ilyen kezi...
+# folyamatok kivaltasara"), mert a level most a hirdetesre hivatkozik, es a
+# forras megnevezese utan a szemelyre szabott resznek a PROBLEMAT kell
+# vinnie, nem az ajanlatot.
+#
+# Ha az AI itt is ket mondatot irna, a level KETSZER mondana ki ugyanazt a
+# megoldast -- egyszer az AI szavaival, egyszer a sablonebal.
+#
+# ⚠️ NEM ratoldott utasitas: a hossz-szabaly, a peldak es a KIMENET sor
+# EGYUTT valtozik. (CLAUDE.md: "Ellentmondo hossz-utasitas = a modell
+# talalgat" -- ugyanabban a promptban allt egyszerre "egyetlen mondat",
+# "KET-HAROM MONDAT" es "harom mondat". Ne told hozza az ujat, javitsd a
+# regit is.)
+ROVID_KAMPANYOK = {"ops_pain"}
+
+_FELADAT_KET_MONDAT = """\
 ════════════════════════════════════════════════════════════════════════
 A FELADAT: PONTOSAN KÉT MONDAT — ÓVATOS PROBLÉMAFELISMERÉS, MAJD IRÁNY.
 
@@ -234,17 +273,153 @@ Ne mindig ugyanazzal a szóval kezdj. Néhány természetes lehetőség:
   A tapasztalati formák választhatók, nem kötelezők: csak akkor használd őket,
   ha természetesen illenek a szövegbe. Máskor a "szerintem" vagy az "úgy
   gondolom" ugyanúgy megfelelő.
-════════════════════════════════════════════════════════════════════════
+════════════════════════════════════════════════════════════════════════"""
 
-SZABÁLYOK:
+_HOSSZ_KET_MONDAT = """\
 - PONTOSAN két mondat, összesen maximum 45 szó
 - az első mondat azonnal a munkában rejlő lehetséges nehézségről szóljon;
   a személyes jelzés nem üres bevezetés, hanem a diagnózis óvatossága
+"""
+
+_IRANY_KET_MONDAT = """\
+- a megoldási irány legyen konkrét és magabiztos, de a feltételezett
+  problémához nyelvileg is kapcsolódjon: a második mondatban mindig használj
+  a szövegkörnyezethez illő feltételes vagy lehetőséget jelölő formát (pl.
+  "tudná", "lehetne", "válhat"). Ne ragaszkodj egyik szóhoz sem
+"""
+
+_AJANLAT_KET_MONDAT = """\
+- IRÁNYT adj, ne AJÁNLATOT: "ilyenkor szokott segíteni...", soha nem
+  "készítek Önöknek..." — nincs ár, nincs határidő, nincs konkrét terv
+"""
+
+_FELADAT_ROVID = """\
+════════════════════════════════════════════════════════════════════════
+A FELADAT: 1-2 RÖVID MONDAT — MI ÁLL A HIRDETÉSBEN, MAJD MI NEHEZEDHET.
+
+  1. MI ÁLL A HIRDETÉSBEN. Legfeljebb HÁROM dolgot nevezz meg az idézetből,
+     tömör, főnévi alakban. Hosszabb idézetnél VÁLOGATSZ, nem tömörítesz:
+     a három legfontosabb elem megy be, a többi kimarad. Úgy fogalmazd, hogy a HIRDETÉS mondja ki, ne te:
+     "A feladatok között ... is szerepel.", "A leírásban ... is szerepel."
+  2. MI NEHEZEDHET. Az óvatos következtetés. Mondd meg KONKRÉTAN, mi válik
+     nehézzé ("melyik javítás hol tart"). A puszta "nehézzé válhat" üres.
+
+Megoldást NE ajánlj: azt a levél következő bekezdése mondja ki, és ha te is
+kimondanád, kétszer szerepelne.
+
+⚠️ MI AZ, AMIT VALÓJÁBAN TUDUNK. Csak azt, hogy MI ÁLL A HIRDETÉSBEN. Azt
+NEM tudjuk, mi tartozik ténylegesen a munkakörbe, és feladatokat végképp ne
+találj ki. Ezért robotos ÉS pontatlan az "is ide tartozik" / "is a feladatok
+közé tartozik" / "a munkakör része" alak: ezek tényként állítják azt, amiről
+csak a hirdetés szövege szól.
+
+⚠️ HOVA KERÜL EZ A SZÖVEG: a levél első bekezdésébe, közvetlenül a sablon
+mondata után, ami már megnevezte a forrást ("A profession.hu-n láttam a
+»Szervizkoordinátor« pozícióra kiírt hirdetésüket."). Ne kezdd újra a forrás
+megnevezésével ("Az álláshirdetésükben...", "Láttam, hogy...").
+
+⚠️ GONDOLATJEL HELYETT PONT. Két gondolat két mondat. A gondolatjellel
+összeragasztott mondat gépiesen hat, és a pont ugyanazt jelenti.
+
+⚠️ NE MAGYARÁZD EL, MI A MUNKA. A címzett munkairányító vagy cégvezető —
+PONTOSAN TUDJA, mit jelent a saját munkája. A hirdetésben szereplő feladatok
+FELSOROLÁSA rendben van; a működésük ELMAGYARÁZÁSA lekezelő.
+
+ROSSZ (robotos, és tényként állítja):
+  "A szervizigények nyilvántartása, a technikusok ütemezése és a munkalapok
+   kezelése is ide tartozik."
+  -> Mi nem tudjuk, mi tartozik a munkakörükbe, csak azt, mi áll a
+     hirdetésben. Helyette: "A feladatok között ... is szerepel."
+
+ROSSZ (gondolatjellel összeragasztva):
+  "A feladatok között az árajánlatok és a rendelések feldolgozása is szerepel
+   — több rendelésnél nehézzé válhat követni, melyik hol tart."
+  -> Ugyanez ponttal, két mondatban emberibb.
+
+ROSSZ (átmásolja a hirdetés felsorolását):
+  "A feladatok között az alkatrészek megrendelése, ellenőrzése és
+   bevételezése, az árajánlatok elkészítése, valamint a teljes munkafelvételi
+   folyamat adminisztrációja is szerepel."
+  -> Ez a hirdetés szövege, nem a tiéd. Három tömör főnév elég.
+
+ROSSZ (üres a következtetés):
+  "Ezek együttes kezelése könnyen nehézzé válhat."
+  -> MI válik nehézzé? Enélkül a második mondat nem mond semmit.
+
+ROSSZ (elmagyarázza a nyilvánvalót):
+  "A menetrendszerinti járatok menedzselése a gyakorlatban azt jelenti, hogy
+   a menetrendeket és a változásokat folyamatosan egyeztetni kell."
+  -> Ezt ő tudja a legjobban. Nulla információ a számára.
+
+ROSSZ (megoldást ajánl):
+  "Erre egy közös munkalapkezelő felület lenne a megoldás."
+  -> Ez a levél következő bekezdésének a dolga.
+
+JÓ:
+
+  idézet: "A szükséges alkatrészek megrendelése, árajánlatok készítése, a
+           javítások adminisztrációja"
+  -> "A feladatok között az alkatrészbeszerzés, az árajánlatok és a javítások
+      adminisztrációja is szerepel. Több párhuzamos munkánál könnyen nehézzé
+      válhat követni, melyik javítás hol tart."
+
+  idézet: "Beérkező szervizigények fogadása, technikusok ütemezése,
+           munkalapok és dokumentációk kezelése"
+  -> "A hirdetés szerint a szervizigények fogadása, a technikusok ütemezése
+      és a munkalapok kezelése egy kézben fut össze. Ilyenkor szokott nehéz
+      lenni, hogy mindhárom ugyanabban az állapotban maradjon."
+
+  idézet: "Árajánlatok készítése, rendelések feldolgozása és visszaigazolása"
+  -> "A leírásban az árajánlatok, a rendelések feldolgozása és a
+      visszaigazolás is szerepel. Több párhuzamos rendelésnél könnyen
+      elcsúszik, melyik hol tart."
+
+A SZERKEZET LEADENKÉNT UGYANEZ. A tartalom változik, a felépítés nem.
+════════════════════════════════════════════════════════════════════════"""
+
+_HOSSZ_ROVID = """\
+- 1-2 mondat, ritkán 3, összesen legfeljebb 40 szó
+- GONDOLATJEL (—) HELYETT PONT: két gondolat két külön mondat. Gondolatjelet
+  csak akkor használj, ha tényleg nincs jobb megoldás
+- az első mondat CSAK azt mondja el, mi áll a hirdetésben: LEGFELJEBB HÁROM
+  elem, tömör főnévi alakban. Ha az idézet többet sorol fel, válaszd ki a
+  három legfontosabbat -- ne told be mindet
+- a második mondat EGY dolgot nevezzen meg, ami nehezedhet. Ne fűzz hozzá
+  további "és hogy ... naprakész-e" toldalékot: ott ér véget, ahol a lényeg
+- SOHA ne írd, hogy valami "is ide tartozik", "is a feladatok közé tartozik"
+  vagy "a munkakör része" — azt nem tudjuk. Azt tudjuk, mi SZEREPEL a
+  hirdetésben
+- a következtetés NEVEZZE MEG, mi válik nehézzé (melyik munka hol tart,
+  melyik ügyfél mit kapott, hol áll egy rendelés); a puszta "nehézzé
+  válhat" üres
+- MEGOLDÁST NE EMLÍTS: se rendszert, se felületet, se automatizálást
+"""
+
+
+# ⚠️ EZ A NEGY SZABALY A KET VALTOZATBAN ELLENTETES.
+#
+# A ketmondatos valtozat mondata ROLUK szol allitaskent, ezert ott a
+# visszamondas ("az allashirdetesukben szerepel...") ures, a sablonos
+# fordulat pedig egyformava teszi a leveleket.
+#
+# Az egymondatos (`ops_pain`) valtozat viszont SZANDEKOSAN a hirdetes
+# tenyeivel kezd: a level mar megnevezte a forrast, es a cimzett igy latja,
+# MIBOL kovetkezik a masodik fele. Ott az ovatossagot a "valhat" / "szokott"
+# alak hordozza, nem egy "szerintem" bevezetes -- es a felhasznalo dontese
+# (2026-09-08), hogy a szerkezet leadenkent UGYANAZ maradjon.
+#
+# Ha ezek egy listaban allnanak, a modell ket ellentetes utasitast kapna, es
+# csendben talalgatna. (CLAUDE.md: "Ellentmondo hossz-utasitas".)
+_IDEZET_KET_MONDAT = """\
 - az idézetből indulj ki, de ne idézd vissza és ne fogalmazd át
-- ne állíts olyan tényt, ami nincs az idézetben (hány telephely, hány ember)
-- ne találj ki konkrét működési részletet sem (pl. papír, több eszköz,
-  késések, egyeztetések), ha azt sem az idézet, sem a megadott fájdalompont
-  nem tartalmazza
+"""
+
+_IDEZET_ROVID = """\
+- az ELSŐ mondat az idézet tartalmát mondja vissza, tömörítve és a saját
+  szavaiddal: ez a bizonyíték, nem hiba
+"""
+
+_OVATOSSAG_KET_MONDAT = """\
 - a címzett működéséről SOHA ne diagnosztizálj tényként. A szövegben mindig
   legyen személyes, óvatos jelzés (pl. "szerintem" vagy tapasztalati forma),
   de a konkrét szóválasztást igazítsd a mondat ritmusához
@@ -252,28 +427,32 @@ SZABÁLYOK:
   szerint, különösen fontos az óvatos, személyes keret. Ehhez választhatod a
   tapasztalati formát (pl. "gyakran tapasztalom" vagy "tapasztalataim
   szerint"), de ez soha nem kötelező szófordulat
-- a megoldási irány legyen konkrét és magabiztos, de a feltételezett
-  problémához nyelvileg is kapcsolódjon: a második mondatban mindig használj
-  a szövegkörnyezethez illő feltételes vagy lehetőséget jelölő formát (pl.
-  "tudná", "lehetne", "válhat"). Ne ragaszkodj egyik szóhoz sem
-- ne dicsérj, ne hízelegj, ne minősítsd őket vagy a versenytársaikat
-- IRÁNYT adj, ne AJÁNLATOT: "ilyenkor szokott segíteni...", soha nem
-  "készítek Önöknek..." — nincs ár, nincs határidő, nincs konkrét terv
-- NE bagatellizálj olyan munkát, ahol emberi biztonság a tét (mentés,
-  vagyonvédelem, egészségügy) — ott visszafogottan fogalmazz
-- a cégnevet RÖVIDÍTVE írd: "Kft.", "Zrt.", "Bt."
-- természetes, hétköznapi magyar; ne legyen hivataloskodó
+"""
+
+_OVATOSSAG_ROVID = """\
+- a címzett működéséről SOHA ne diagnosztizálj tényként. Az óvatosságot a
+  második mondat igealakja hordozza ("válhat", "szokott", "könnyen
+  elcsúszik"); "szerintem"-mel NE kezdd, mert elöl a tények állnak
+"""
+
+_SABLON_KET_MONDAT = """\
 - KERÜLD a sablonos fordulatokat. Ezeket NE használd, mert az összes levél
   egyformává válik tőlük:
     "Ilyenkor szokott segíteni egy közös webes felület, ahol..."
     "általában az okoz nehézséget, hogy..."
     "jellemzően ott szokott nehézzé válni, amikor..."
-  Ugyanazt más szavakkal, minden leadnél máshogy.
-- ne kezdd azzal, hogy "Láttam, hogy...", "Az álláshirdetésükben...",
-  "A [munka] azt jelenti...", "A gyakorlatban..."
-- NE TALÁLD KI, honnan az információ. A FORRÁS mezőben megkapod.
+    "könnyen nehézzé válhat, hogy..."
+    "könnyen átláthatatlanná válhat..."
+  Ugyanazt más szavakkal, minden leadnél máshogy. VÁLTOZTASD az igét is: ne
+  minden mondat "válhat"-tal írja le a nehézséget.
+"""
 
-KIMENET: csak a két mondat, semmi más."""
+_SABLON_ROVID = """\
+- a SZERKEZET leadenként ugyanaz (mi áll a hirdetésben, majd mi nehezedhet);
+  a TARTALOM az, ami változik. Ne erőltess változatosságot a felépítésbe
+- egy megoldást ígérő fordulatot viszont soha ne használj (pl. "ilyenkor
+  szokott segíteni egy közös felület, ahol...")
+"""
 
 _MAGAZO = """
 MEGSZÓLÍTÁS: magázó formát használj (Önök, Önöknél). A mondat egy cégvezetőnek
@@ -283,9 +462,34 @@ _TEGEZO = """
 MEGSZÓLÍTÁS: tegező formát használj (ti, nálatok). A mondat egy szakmai
 partnernek szól, kollegiális hangnemben."""
 
+def _alap(szolgaltatasok: str, rovid: bool) -> str:
+    """A rendszer-prompt osszeallitasa. A mondatszam MINDEN erintett reszt
+    egyszerre valt -- feladat, peldak, hossz-szabaly, KIMENET sor."""
+    if rovid:
+        return _PERSONALIZATION_ALAP.format(
+            szolgaltatasok=szolgaltatasok,
+            feladat=_FELADAT_ROVID,
+            hossz_szabalyok=_HOSSZ_ROVID,
+            idezet_szabaly=_IDEZET_ROVID,
+            ovatossag_szabaly=_OVATOSSAG_ROVID,
+            sablon_szabaly=_SABLON_ROVID,
+            irany_szabaly="",
+            ajanlat_szabaly="",
+            kimenet="csak a mondatok")
+    return _PERSONALIZATION_ALAP.format(
+        szolgaltatasok=szolgaltatasok,
+        feladat=_FELADAT_KET_MONDAT,
+        hossz_szabalyok=_HOSSZ_KET_MONDAT,
+        idezet_szabaly=_IDEZET_KET_MONDAT,
+        ovatossag_szabaly=_OVATOSSAG_KET_MONDAT,
+        sablon_szabaly=_SABLON_KET_MONDAT,
+        irany_szabaly=_IRANY_KET_MONDAT,
+        ajanlat_szabaly=_AJANLAT_KET_MONDAT,
+        kimenet="csak a két mondat")
+
+
 # Visszafele kompatibilitas: a magazo a biztonsagosabb alapertelmezes.
-PERSONALIZATION_SYSTEM = (
-    _PERSONALIZATION_ALAP.format(szolgaltatasok=_SZOLGALTATAS_ALAP) + _MAGAZO)
+PERSONALIZATION_SYSTEM = _alap(_SZOLGALTATAS_ALAP, False) + _MAGAZO
 
 
 def personalization_system(magazo: bool = True, kampany: str = "",
@@ -306,8 +510,8 @@ def personalization_system(magazo: bool = True, kampany: str = "",
         if irany in _ANGLE_TIPUSOK
         else SZOLGALTATASOK.get(kampany, _SZOLGALTATAS_ALAP)
     )
-    alap = _PERSONALIZATION_ALAP.format(
-        szolgaltatasok=szolgaltatasok + "\n" + _SZOLGALTATAS_KORLATOK)
+    alap = _alap(szolgaltatasok + "\n" + _SZOLGALTATAS_KORLATOK,
+                 kampany in ROVID_KAMPANYOK)
     return alap + (_MAGAZO if magazo else _TEGEZO)
 
 
@@ -318,7 +522,8 @@ TEGEZO_KAMPANYOK = {"agency_partner"}
 
 def personalization_user(ceg: str, idezet: str, *,
                          irany: str = "", fajdalom: str = "",
-                         forras: str = "álláshirdetés") -> str:
+                         forras: str = "álláshirdetés",
+                         rovid: bool = False) -> str:
     """A valtozo resz.
 
     A FORRAS megadasa nem diszites: nelkule a modell KITALALJA, honnan van az
@@ -335,12 +540,16 @@ def personalization_user(ceg: str, idezet: str, *,
     if irany or fajdalom:
         szog = (
             "\n\nKIVÁLASZTOTT SZEMÉLYRE SZABÁSI SZÖG "
-            "(ezt kövesd a két mondatban):\n"
-            f"- irány: {irany or 'nincs megadva'}\n"
-            f"- fájdalompont: {fajdalom or 'nincs megadva'}\n"
-            "Az irány és a fájdalompont nem idézet. Ne állítsd őket kész "
-            "tényként a cégről; az idézetből kiindulva, természetesen fogalmazd "
-            "meg a hozzájuk illő fájdalmat és megoldási irányt."
+            + ("(ezt kövesd a mondatban):\n" if rovid
+               else "(ezt kövesd a két mondatban):\n")
+            + f"- irány: {irany or 'nincs megadva'}\n"
+            + f"- fájdalompont: {fajdalom or 'nincs megadva'}\n"
+            + "Az irány és a fájdalompont nem idézet. Ne állítsd őket kész "
+              "tényként a cégről; az idézetből kiindulva, természetesen "
+            + ("fogalmazd meg a hozzájuk illő fájdalmat. Az irány csak azt "
+               "mondja meg, MELYIK nehézséget emeld ki -- megoldást ne írj."
+               if rovid else
+               "fogalmazd meg a hozzájuk illő fájdalmat és megoldási irányt.")
         )
     return (f"CÉG: {ceg}\n"
             f"FORRÁS: {forras}\n\n"

@@ -638,6 +638,11 @@ class SendPreviewResponse(BaseModel):
     # hasznalhato cim van ES a fok engedi a cseret (`cold`). A frontend ebbol
     # tudja, hol jelenjen meg a select -- nem sajat szabalybol.
     valaszthato: dict[str, list[SendKontakt]] = {}
+    # cimzett email -> figyelmeztetes, ha NEM a szokasos cimre menne a level
+    # (szemelyes cim, vagy kezzel felulirt kozponti cim). A SZOVEG a
+    # szerverrol jon keszen: a frontend nem forditja le a tipusneveket, es nem
+    # ismeri a rangsort (WEBUI Invariansok #1).
+    figyelmeztetesek: dict[str, str] = {}
 
 
 class SendLiveBody(BaseModel):

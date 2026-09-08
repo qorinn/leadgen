@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from . import db, labels
+from . import db, enrich, labels, normalize
 
 # Azok a `companies.status` ertekek, ahol a dontes MEG HATRAVAN: itt varunk
 # embert, es itt van ertelme a jovahagyas/elutasitas parosnak.
@@ -229,6 +229,88 @@ def pick_contact(domain: str, email: str) -> PickContactResult:
             (domain, (email or "").strip().lower()))
         hit = cur.fetchone()
     return PickContactResult(talalt=bool(hit))
+
+
+@dataclass
+class AddContactResult:
+    ok: bool
+    hiba: str = ""
+    mar_letezett: bool = False
+    email_type: str = ""
+    kikuldesre_all: bool = False
+
+
+def add_contact(domain: str, email: str) -> AddContactResult:
+    """KEZZEL ellenorzott cim felvetele egy ceghez.
+
+    MIERT KELL: a `pick_contact` csak a MAR ISMERT cimek kozul valaszt. Ha a
+    scraper nem talalta meg a kozponti cimet, eddig nem volt mod bevinni --
+    pedig a felhasznalo egy perc alatt megnezi a kapcsolat oldalt.
+
+    Eles eset (2026-09-08): az `agrikon-alfa.hu` kapcsolat oldalan 30 cim
+    volt, de az `email@agrikon-alfa.hu` kiesett, mert az `enrich.EMAIL_JUNK`
+    a sablon-placeholderekre (`email@example.com`) keszult mintaja az
+    `email@` kezdetu VALODI cimet is eldobja.
+
+    HAROM DOLOG TORTENIK, es a masodik-harmadik nem hagyhato el (ugyanaz az
+    indoklas, mint a `send.kontakt_csere`-nel):
+
+    1. a kontakt felvetele -- `local_check='pass'`, mert EMBER nezte meg;
+       a Reoon-validacio az export kapujaban ettol fuggetlenul lefut;
+    2. `preferred_contact_id` -- enelkul a rangsor tovabbra is a regi cimet
+       valasztana;
+    3. a MAR SORBAN ALLO (`queued`) outreach sor atallitasa -- az export
+       `SQL_INFLIGHT`-ja onnan veszi a cimet, nem a preferenciabol.
+
+    A `sent` allapotu sort NEM nyuljuk: a kuldo a szekvencia-fokot email-cim
+    szerint vezeti le (`sender._stage_of`), tehat egy mar megkeresett cegnek
+    az uj cim ujra COLD levelet jelentene (lasd `send.CSEREHETO_FOK`).
+
+    A `leads.csv`-t ez a fuggveny NEM irja ujra -- ahhoz export kell.
+    """
+    cim = normalize.normalize_email(email)
+    if not cim:
+        return AddContactResult(ok=False, hiba=f"nem ervenyes email cim: {email!r}")
+    dom = (domain or "").strip().lower()
+
+    tipus = enrich.classify_email(cim)
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("select id from companies where normalized_domain = %s", (dom,))
+        ceg = cur.fetchone()
+        if not ceg:
+            return AddContactResult(ok=False, hiba=f"nincs ilyen ceg: {dom}")
+
+        # A cim mashol is letezhet: az `email` oszlop GLOBALISAN egyedi.
+        cur.execute("select id, company_id from contacts where email = %s", (cim,))
+        meglevo = cur.fetchone()
+        if meglevo and meglevo["company_id"] != ceg["id"]:
+            return AddContactResult(
+                ok=False,
+                hiba="ez a cim mar egy MASIK ceghez van felveve")
+
+        if meglevo:
+            kontakt_id = meglevo["id"]
+        else:
+            cur.execute(
+                """
+                insert into contacts (company_id, email, email_type,
+                                      source_kind, local_check, source_url)
+                     values (%s, %s, %s, 'manual', 'pass', %s)
+                  returning id
+                """,
+                (ceg["id"], cim, tipus, f"https://{dom}"))
+            kontakt_id = cur.fetchone()["id"]
+
+        cur.execute("update companies set preferred_contact_id = %s where id = %s",
+                    (kontakt_id, ceg["id"]))
+        cur.execute(
+            "update outreach set contact_id = %s "
+            " where company_id = %s and status = 'queued'",
+            (kontakt_id, ceg["id"]))
+        sorban = cur.rowcount > 0
+
+    return AddContactResult(ok=True, mar_letezett=bool(meglevo),
+                            email_type=tipus, kikuldesre_all=sorban)
 
 
 def review_queue() -> list[dict]:

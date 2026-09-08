@@ -212,6 +212,9 @@ function Elonezet({
                hasznalhato cim van ES a szerver engedi a cseret. A feltetelt
                tehat nem itt dontjuk el. */
             valaszthato={adat.valaszthato?.[lv.cimzett] ?? []}
+            /* A SZOVEG a szervertol jon keszen (`send.cim_figyelmeztetesek`):
+               a rangsort es a tipusneveket a frontend nem ismeri. */
+            figyelmeztetes={adat.figyelmeztetesek?.[lv.cimzett] ?? ""}
             tiltva={tiltva}
             onKontaktCsere={onKontaktCsere}
           />
@@ -255,12 +258,14 @@ function LevelKartya({
   level,
   sorszam,
   valaszthato,
+  figyelmeztetes,
   tiltva,
   onKontaktCsere,
 }: {
   level: SendLevel;
   sorszam: number;
   valaszthato: SendKontakt[];
+  figyelmeztetes: string;
   tiltva: boolean;
   onKontaktCsere: (regi: string, uj: string) => void | Promise<void>;
 }) {
@@ -274,6 +279,12 @@ function LevelKartya({
             bedrotozott lista arrol, milyen fokok leteznek. */}
         <Badge variant="outline">{level.fok}</Badge>
       </div>
+
+      {figyelmeztetes && (
+        <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-xs">
+          ⚠ {figyelmeztetes}
+        </div>
+      )}
 
       {valaszthato.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed p-2">

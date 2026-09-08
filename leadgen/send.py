@@ -208,6 +208,91 @@ def kontakt_valasztek(cimzettek: list[str]) -> dict[str, list[dict]]:
     return {cim: lista for cim, lista in out.items() if len(lista) > 1}
 
 
+# A cimzett-tipusok EMBERI neve. A felulet ezt kapja keszen -- a
+# `test_a_frontend_nem_drotoz_be_uzleti_listat` teszt tiltja, hogy a
+# TypeScript oldal maga forditsa le a `personal` / `sales` / `role` erteket.
+_TIPUS_NEVE = {
+    "personal": "személyes cím",
+    "sales": "értékesítési cím",
+    "role": "szerepkörös cím",
+    "generic": "központi cím",
+}
+
+
+def cim_figyelmeztetesek(cimzettek: list[str]) -> dict[str, str]:
+    """cimzett email -> figyelmeztetes, ha NEM a szokasos cimre menne a level.
+
+    MIERT KELL (felhasznaloi keres, 2026-09-08): a rangsor (`EMAIL_TYPE_SORREND`)
+    kozponti cimet valaszt, ha van -- de ha nincs, csendben egy szemelyes
+    cimre kuld. Az `info@` cimet a ceg AZERT teszi ki, hogy megkeressek; egy
+    talalomra kiszedett szemelyes cim lehet konyvelo, gyakornok vagy epp
+    tavozo kollega. A kulonbseg eddig csak akkor latszott, ha valaki
+    kinyitotta a legordulot.
+
+    KET ESET kap figyelmeztetest:
+      1. a cimzett NEM kozponti cim (szemelyes / ertekesitesi / szerepkoros);
+      2. kozponti ugyan, de NEM az, amit a rangsor valasztott volna -- tehat
+         valaki kezzel irta felul (`preferred_contact_id`), vagy egy
+         gyengebb kozponti cim (`marketing@`) ment be az `info@` helyett.
+
+    Ez FIGYELMEZTETES, nem kapu: a rendszer nem allitja meg a kuldest.
+    Sok magyar KKV-nal a szemelyes cim az egyetlen valodi elerhetoseg.
+    """
+    from . import db, enrich
+
+    cimek = [(e or "").strip().lower() for e in cimzettek if e]
+    if not cimek:
+        return {}
+
+    rows = db.query(
+        f"""
+        select alap.email     as cimzett,
+               tars.email     as email,
+               tars.email_type as email_type
+          from contacts alap
+          join companies c on c.id = alap.company_id
+          join contacts tars on tars.company_id = c.id
+         where alap.email = any(%s)
+           and tars.local_check is distinct from 'fail'
+           and coalesce(tars.verify_result, '') <> 'invalid'
+           and coalesce(tars.bounce_state, '') <> 'hard_bounce'
+         order by alap.email,
+                  {enrich.email_type_rang_sql('tars.email_type')},
+                  {enrich.generic_rang_sql('tars.email')},
+                  case tars.source_kind when 'mailto' then 0 else 1 end,
+                  tars.created_at
+        """,
+        (cimek,),
+    )
+
+    sorrend: dict[str, list[dict]] = {}
+    for r in rows:
+        sorrend.setdefault(r["cimzett"], []).append(r)
+
+    out: dict[str, str] = {}
+    for cim in cimek:
+        lista = sorrend.get(cim)
+        if not lista:
+            continue
+        elso = lista[0]
+        sajat = next((x for x in lista if x["email"] == cim), None)
+        if sajat is None:
+            continue
+        tipus = (sajat["email_type"] or "").lower()
+
+        if tipus != "generic":
+            szoveg = f"Ez egy {_TIPUS_NEVE.get(tipus, 'ismeretlen típusú cím')}."
+            if (elso["email_type"] or "").lower() == "generic":
+                szoveg += f" Van központi cím is: {elso['email']}."
+            else:
+                szoveg += " Ennél a cégnél nincs központi cím."
+            out[cim] = szoveg
+        elif elso["email"] != cim:
+            out[cim] = ("Nem ez a rangsor szerinti központi cím: "
+                        f"alapból {elso['email']} menne.")
+    return out
+
+
 @dataclass
 class CsereEredmeny:
     ok: bool

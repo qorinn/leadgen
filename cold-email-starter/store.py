@@ -44,6 +44,7 @@ LEADS_HEADER = [
     "email", "company", "contact_name", "website", "industry", "city", "notes",
     "campaign", "personalization", "lead_source_type", "lead_source_url",
     "contact_source_url", "source_url", "scraped_at", "company_id", "unsub_url",
+    "lead_position",
 ]
 SENT_HEADER = ["ts", "email", "domain", "stage", "template", "subject", "account"]
 DNC_HEADER = ["ts", "email", "reason", "notes"]

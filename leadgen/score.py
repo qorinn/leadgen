@@ -231,7 +231,8 @@ def _personalization(rs: dict, evidence: list, szoveg: str,
                             rs.get("company") or rs.get("companyName") or "", idezet,
                             irany=str(selected.get("type") or ""),
                             fajdalom=str(selected.get("pain") or ""),
-                            forras="Profession.hu álláshirdetés"),
+                            forras="Profession.hu álláshirdetés",
+                            rovid=kampany in prompts.ROVID_KAMPANYOK),
                         # 1000, nem 300: a reasoning-modellek (gpt-5.6-*)
                         # a BELSO gondolkodasra is a kimeneti keretbol
                         # fogyasztanak. Merve: a luna 300-nal csonka valaszt

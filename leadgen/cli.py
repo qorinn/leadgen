@@ -444,6 +444,20 @@ def _cmd_review(args: argparse.Namespace) -> int:
         print(f"\nValasztas: leadgen review --pick-contact {args.contacts} <email>")
         return 0
 
+    if args.add_contact:
+        adomain, aemail = args.add_contact
+        eredmeny = review.add_contact(adomain, aemail)
+        if not eredmeny.ok:
+            print(eredmeny.hiba)
+            return 1
+        mit = "mar ismert volt" if eredmeny.mar_letezett else "felveve"
+        print(f"{adomain}: {aemail} {mit} (tipus: {eredmeny.email_type}), "
+              f"es mostantol ez a valasztott cim.")
+        if eredmeny.kikuldesre_all:
+            print("  A mar sorban allo levél cimzettjet is atallitottam.")
+        print("  A leads.csv-be az EXPORT viszi at: ./leadgen.sh export")
+        return 0
+
     if args.pick_contact:
         pdomain, pemail = args.pick_contact
         eredmeny = review.pick_contact(pdomain, pemail)
@@ -625,6 +639,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a ceghez tartozo osszes ismert email, valasztashoz")
     rv.add_argument("--pick-contact", metavar=("DOMAIN", "EMAIL"), nargs=2,
                     help="ezt a cimet hasznalja a rendszer kikuldeskor, a rangsor helyett")
+    rv.add_argument("--add-contact", metavar=("DOMAIN", "EMAIL"), nargs=2,
+                    help="KEZZEL ellenorzott uj cim felvetele a ceghez (es "
+                         "beallitasa kikuldesre)")
     rv.add_argument("--bounce-override", metavar="DOMAIN",
                     help="hard bounce miatt kizart ceg visszahozasa, ha a cim "
                          "kinyerese volt hibas (a rossz cim tiltva marad)")

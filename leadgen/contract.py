@@ -43,6 +43,11 @@ _ADDED = [
     # domaint, sem az utvonalat -- egyszeruen kiirja, amit kap. Ha a mezo
     # URES, a sablon a "valaszolj, hogy stop" mondatra esik vissza.
     "unsub_url",
+    # Az allashirdetes cime, amire az `ops_pain` level SZO SZERINT hivatkozik
+    # ("A profession.hu-n lattam a ... poziciora kiirt hirdetesuket").
+    # A zarojeles kiegeszites mar le van vagva (normalize.pozicio_cim).
+    # URES -> a sablon forras-hivatkozas nelkuli mondatra esik vissza.
+    "lead_position",
 ]
 
 LEADS_HEADER = _ORIGINAL + _ADDED

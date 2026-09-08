@@ -419,7 +419,8 @@ def mondatok(models: list[str], limit: int = 10,
                              prompts.personalization_user(
                                  b["ceg"], b["idezet"],
                                  irany=b["irany"], fajdalom=b["fajdalom"],
-                                 forras="Profession.hu álláshirdetés"),
+                                 forras="Profession.hu álláshirdetés",
+                                 rovid=b["kampany"] in prompts.ROVID_KAMPANYOK),
                              max_tokens=1000)   # lasd score.py: reasoning-keret
             except Exception as exc:  # noqa: BLE001
                 sor[model] = f"[HIBA: {str(exc)[:80]}]"

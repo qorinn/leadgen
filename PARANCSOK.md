@@ -128,6 +128,7 @@ mutatja, hogy fogy a sor:
 | `review --approve <domain>` | visszahozza az automatikusan kizártat is |
 | `review --contacts bda.hu` | a céghez tartozó **összes** ismert email, forrással és validációval |
 | `review --pick-contact bda.hu info@bda.hu` | kézzel kiválasztod, melyik cím menjen kikuldésre |
+| `review --add-contact bda.hu info@bda.hu` | **új cím felvétele**, amit a scraper nem talált meg |
 | `review --bounce-override bda.hu` | visszahozza a hard bounce miatt kizárt céget (a rossz cím tiltva marad) |
 
 > A `--bounce-override` akkor való, ha a visszapattanást **nem a cég okozta,
@@ -161,6 +162,14 @@ mutatja, hogy fogy a sor:
 > Azonos típuson belül a valódi `mailto:` linkből származó cím előzi a szöveges
 > találatot, az ellenőrzött az ellenőrizetlent. A `--pick-contact` (és a
 > felület legördülője) ezt bármikor felülbírálja — az mindig erősebb.
+
+> Az `--add-contact` akkor kell, ha a keresett cím **nincs is a listában** —
+> a scraper nem találta meg. A felvett cím azonnal a választott lesz, és ha a
+> lead már sorban áll, a rendszer a **még ki nem küldött** levél címzettjét is
+> átállítja. Egy már megkeresett (`sent`) leadnél nem: ott a küldő e-mail cím
+> szerint tartja számon, hol tart a sorozat, tehát az új cím újra a bemutatkozó
+> levelet kapná. **A `leads.csv`-be az `export` viszi át** — enélkül a küldő
+> még a régi címet látja.
 
 ## Átadás és visszacsatolás
 

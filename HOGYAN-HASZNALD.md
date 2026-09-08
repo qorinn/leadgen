@@ -169,6 +169,18 @@ Ezt bármikor felülbírálhatod — a te választásod mindig erősebb a gépé
 ./leadgen.sh review --pick-contact cegnev.hu info@cegnev.hu   # ez menjen
 ```
 
+**Ha a jó cím nincs is a listában** (a scraper nem találta meg, de te
+megnézted a cég kapcsolat oldalát), vedd fel kézzel:
+
+```bash
+./leadgen.sh review --add-contact cegnev.hu info@cegnev.hu
+./leadgen.sh export                                   # e nélkül a küldő a régit látja
+```
+
+A felvett cím azonnal a választott lesz. Ha a lead már sorban áll, a még ki
+nem küldött levél címzettjét is átállítja — de egy már megkeresett cégnél nem
+nyúl hozzá, mert az új címre a rendszer újra a bemutatkozó levelet küldené.
+
 ---
 
 ## 3. folyamat — Levélküldés
@@ -201,6 +213,20 @@ cd .. && ./leadgen.sh review --reject cegnev.hu
 ```
 
 Ez akkor is működik, ha a cég már a `leads.csv`-ben van.
+
+### 3.2a Figyelmeztetés: nem a szokásos címre menne
+
+Az `export` a végén kiírja, ha egy levél **nem központi címre** (`info@`,
+`iroda@`) menne. Ugyanez a figyelmeztetés a felület Küldés oldalán is
+megjelenik, sárga sávban, a levél mellett. Két esetben szól:
+
+- a címzett **személyes** (`nagy.eszter@`), értékesítési vagy szerepkörös cím;
+- központi ugyan, de **nem az, amit a rendszer választott volna** — vagyis
+  valaki kézzel írta felül.
+
+Ez nem hiba és nem állítja meg a küldést: sok magyar kisvállalkozásnál a
+személyes cím az egyetlen valódi elérhetőség. Csak látnod kell, mielőtt kimegy.
+Ha van jobb cím, a következő szakasz mutatja, hogyan válts.
 
 ### 3.2b Ha rossz címre menne — válts a felületen
 

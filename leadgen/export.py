@@ -35,7 +35,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import config, db, enrich, feedback, validate
+from . import config, db, enrich, feedback, normalize, send, validate
 from .contract import APPROVED_CAMPAIGNS, LEADS_HEADER
 
 # A suppression a lead kiadasanak LEGELSO lepese, nem az utolso (SCRAPER-PLAN 0.4).
@@ -81,6 +81,13 @@ _COMMON_FIELDS = """
       where s.company_id = c.id order by s.created_at, s.detected_at limit 1)
   )                                       as lead_source_url,
   ct.source_url                           as contact_source_url,
+  -- Az `ops_pain` level SZO SZERINT hivatkozik erre a cimre. A LEGFRISSEBB
+  -- profession-forras nyer -- ugyanaz a sor, amibol a `score.py` a mondatot
+  -- irta es amit a `check-ads` ellenoriz. Ha ez a harom elcsuszna, a level
+  -- egy masik hirdetesre hivatkozna, mint amirol a mondata szol.
+  (select s.raw_signal->>'title' from sources s
+    where s.company_id = c.id and s.source_type = 'profession'
+    order by s.detected_at desc limit 1)   as lead_position,
   ct.unsub_token                          as unsub_token,
   c.id                                    as company_id,
   c.normalized_domain                     as normalized_domain,
@@ -239,6 +246,7 @@ def _to_csv_row(row: dict[str, Any]) -> dict[str, str]:
         "scraped_at": scraped.date().isoformat() if hasattr(scraped, "date") else "",
         "company_id": str(row.get("company_id") or ""),
         "unsub_url": unsub_url(row.get("unsub_token")),
+        "lead_position": normalize.pozicio_cim(row.get("lead_position") or ""),
     }
 
 
@@ -526,6 +534,16 @@ def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> Expor
         print(f"limit miatt varakozik: {stats.limited_out}")
     if not dry:
         print(f"\nMegirva: {target}")
+
+    # A CIMZETT TIPUSA. A rangsor kozponti cimet valaszt, ha van -- de ha
+    # nincs, csendben egy szemelyes cimre kuld. Ez eddig csak a felulet
+    # legordulojeben latszott (felhasznaloi keres, 2026-09-08).
+    figy = send.cim_figyelmeztetesek([r["email"] for r in rows])
+    if figy:
+        print(f"\nFIGYELEM -- {len(figy)} cimzett nem a szokasos cimre menne:")
+        for cim in sorted(figy):
+            print(f"  {cim:<38} {figy[cim]}")
+        print("  Masik cim: leadgen review --contacts <domain>")
 
     if stats.fake_domains:
         print(

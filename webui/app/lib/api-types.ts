@@ -1569,6 +1569,13 @@ export interface components {
             valaszthato: {
                 [key: string]: components["schemas"]["SendKontakt"][];
             };
+            /**
+             * Figyelmeztetesek
+             * @default {}
+             */
+            figyelmeztetesek: {
+                [key: string]: string;
+            };
         };
         /** SendSampleBody */
         SendSampleBody: {

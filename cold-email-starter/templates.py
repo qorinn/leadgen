@@ -79,6 +79,41 @@ def _personalization(lead: dict, fallback: str) -> str:
     return text or fallback
 
 
+# A magyar hatarozott nevelo a KOVETKEZO SZO kezdohangjahoz igazodik, es a
+# pozicio cime leadenkent mas -- ezert nem lehet bedrotozni sem "a"-t, sem
+# "a(z)"-t. Az "a(z)" alak urlapszeru; egy szemelyes hangu levelben azonnal
+# gepiesnek latszik.
+_MAGANHANGZO = set("aáeéiíoóöőuúüűAÁEÉIÍOÓÖŐUÚÜŰ")
+
+
+def _nevelo(szo: str) -> str:
+    first = (szo or "").lstrip("„\"'(")[:1]
+    return "az" if first in _MAGANHANGZO else "a"
+
+
+def _ad_reference(lead: dict, sablon: str, sablon_cim_nelkul: str) -> str:
+    """A hirdetes-hivatkozas, amire az `ops_pain` level epul.
+
+    ⚠️ 2026-09-08-ig ez a kampany SZANDEKOSAN nem hivatkozott a hirdetesre
+    ("megfigyelt-erzest kelt"). A felhasznalo forditotta meg: az AI-mondat
+    nagyon konkret volt a problemarol, de semmi nem mondta meg, MIBOL
+    gondoljuk -- ez volt a furcsa benne. A forras megnevezese most a mondat
+    alapja, nem a mellektermeke.
+
+    A cim IDEZOJELBEN es RAGOZATLANUL megy: a magyar ragozas ezekre a
+    cimekre gepileg nem megbizhato ("Szervizkoordinator / muszaki szerviz
+    diszpecser" + "-i"?). A zarojeles kiegeszitest az exportalo oldal mar
+    levagta (normalize.pozicio_cim).
+
+    Cim nelkul (kezzel felvett sor, regi leads.csv) a cim nelkuli valtozat
+    megy: a forras megnevezese akkor is fontosabb, mint a pontos pozicio.
+    """
+    cim = (lead.get("lead_position") or "").strip()
+    if not cim:
+        return sablon_cim_nelkul
+    return sablon.format(nevelo=_nevelo(cim), cim=cim)
+
+
 def _signature_lines(greeting: str) -> str:
     """Alairas a .env-bol. Ami nincs beallitva, az a SORAVAL EGYUTT kimarad.
 
@@ -336,13 +371,17 @@ Ha van, hagyják nyugodtan figyelmen kívül ezt a levelet. Ha nincs, szívesen 
 
 def ops_pain_cold(lead: dict) -> dict:
     """1. level. Kerdessel zarul, nem ajanlattal."""
+    hivatkozas = _ad_reference(
+        lead,
+        'A profession.hu-n láttam {nevelo} {cim} pozícióra kiírt hirdetésüket.',
+        "A profession.hu-n láttam az egyik álláshirdetésüket.")
     body = f"""{_greeting(lead)}
 
-Egyedi belső rendszereket fejlesztek kis- és középvállalatoknak.
+{hivatkozas} {_personalization(lead, "A leírás alapján sok kézi adminisztráció tartozik ehhez a munkakörhöz.")}
 
-{_personalization(lead, "Önöknél is úgy tűnik, hogy sok a kézi adminisztráció a napi működésben.")}
+Egyedi belső rendszereket fejlesztek leginkább kis- és középvállalatoknak, pontosan az ilyen kézi, több helyen vezetett folyamatok kiváltására.
 
-Nagyjából mennyi idő megy el naponta az ilyen típusú feladatok megoldására?
+Nagyjából mennyi idő megy el naponta ezekre a feladatokra?
 
 {_unsubscribe(magazo=True)}
 
@@ -359,7 +398,13 @@ def ops_pain_follow_up_1(lead: dict) -> dict:
     deadev_follow_up_1 es webshop_follow_up_1 korabbi valtozataban. Egybefuzve
     a kovetkezo mondattal, tagadas nelkul.
     """
+    hivatkozas = _ad_reference(
+        lead,
+        'A profession.hu-n láttam, hogy {nevelo} „{cim}" pozícióra keresnek munkatársat.',
+        "A profession.hu-n láttam az egyik álláshirdetésüket.")
     body = f"""{_greeting(lead)}
+
+{hivatkozas}
 
 Sok cégnél vannak olyan napi feladatok, amiket még mindig kézzel végeznek: Excel-táblák vezetése, adatok másolgatása, ügyfelek nyomon követése vagy különböző adminisztrációs feladatok.
 

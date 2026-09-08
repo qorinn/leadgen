@@ -68,6 +68,10 @@ def send_preview() -> dict:
         "ablak_nyitva": terv.ablak_nyitva,
         "ablak_ok": terv.ablak_ok,
         "valaszthato": send.kontakt_valasztek(cserehetok),
+        # MINDEN levelre, nem csak a cserehetokre: egy follow-up cimet mar nem
+        # lehet cserelni, de azt latni kell, hogy szemelyes cimre megy.
+        "figyelmeztetesek": send.cim_figyelmeztetesek(
+            [lv.cimzett for lv in terv.levelek]),
     }
 
 
