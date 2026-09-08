@@ -98,13 +98,38 @@ class TestBiztonsag:
         es nem hagyta jova a sablont, level NEM mehet ki."""
         assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS
 
-    def test_az_engine_minositese_ki_van_kapcsolva(self):
+    def test_az_enabled_NEM_a_kuldes_kapuja(self):
+        """⚠️ A LEGKONNYEBB FELREERTES EBBEN A MODULBAN.
+
+        Az engine 2026-09-08 ota `enabled=True` -- de az `enabled` CSAK az
+        `engines.get()`-et nyitja meg (CLI-parancsok). A kuldest kizarolag a
+        `contract.APPROVED_CAMPAIGNS` zarja.
+
+        Ha valaki egyszer az `enabled`-et hiszi a kapunak, es a kampanyt
+        "amugy is aktiv" alapon beteszi a jovahagyottak koze, akkor egy
+        FELTETELEZESRE epulo levél menne ki tenykent. Ezert ellenorizzuk
+        kulon a ketto FUGGETLENSEGET.
+        """
         e = engines.ALL_ENGINES["ops_lookalike"]
-        assert e.enabled is False, \
-            "a lookalike engine be van kapcsolva, de meg nincs jovahagyott sablonja"
-        assert e.campaign == "ops_lookalike", (
-            "a lookalike NEM hasznalhatja az ops_pain kampanyt: annak a "
-            "sablonjai az allashirdetesre hivatkoznak, ami itt nem letezik")
+        assert e.enabled is True, "az engine gyujtesre be van kapcsolva"
+        assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS, \
+            "az engine bekapcsolasa NEM jelenti a kampany jovahagyasat"
+
+    def test_a_lookalike_nem_hasznalja_az_ops_pain_kampanyt(self):
+        """Az ops_pain sablonjai az ALLASHIRDETESRE hivatkoznak. Ezeknek a
+        cegeknek nincs hirdetesuk -- a levél ervenytelen dologra utalna."""
+        assert engines.ALL_ENGINES["ops_lookalike"].campaign == "ops_lookalike"
+
+    def test_nincs_sablon_a_lookalike_kampanyhoz(self):
+        """Amig a felhasznalo nem irta meg, ne is legyen: a
+        `templates.for_campaign` sablon nelkul csendben az alapertelmezettre
+        esne vissza, es rossz szoveg menne ki."""
+        from pathlib import Path
+        src = (Path(__file__).resolve().parent.parent / "cold-email-starter"
+               / "templates.py").read_text(encoding="utf-8")
+        assert '"ops_lookalike"' not in src, (
+            "mar van ops_lookalike sablon -- ha a felhasznalo megirta, ez a "
+            "teszt torolheto, es a kampany mehet az APPROVED_CAMPAIGNS-be")
 
     def test_gyengebb_jel_mint_az_ops_pain(self):
         """Egy feltetelezes nem er annyit, mint egy idezet."""
@@ -132,3 +157,83 @@ class TestBiztonsag:
         meglevo = forras.split("if meglevo:")[1].split("_szamlal")[0]
         assert "campaign" not in meglevo, \
             "a mar ismert ceg kampanya felulirodik -- ez ket sequence-t adna"
+
+
+class TestLancIntegracio:
+    """A gyujtes a lancban van, a kuldes nem."""
+
+    def test_a_lookalike_lepesek_a_lancban_vannak(self):
+        from leadgen import schedule
+        nevek = [l.nev for l in schedule.lepesek()]
+        for lepes in ("ingest-lookalike", "potlas-lookalike", "lookalike-seeds"):
+            assert lepes in nevek, f"hianyzik a lancbol: {lepes}"
+
+    def test_a_magkeszites_a_score_UTAN_van(self):
+        """A `score` termeli a fajdalmakat, amikbol a magok szarmaznak.
+        Elotte futva mindig a tegnapi fajdalmakat latna."""
+        from leadgen import schedule
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("score") < nevek.index("lookalike-seeds")
+
+    def test_a_kereses_a_magkeszites_ELOTT_van(self):
+        """SZANDEKOS: a kereses a TEGNAPI magokkal dolgozik, hogy a ma
+        behozott cegek meg ma atmenjenek az enrichen -- ne varjanak egy
+        napot a kovetkezo lancra."""
+        from leadgen import schedule
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("ingest-lookalike") < nevek.index("enrich")
+
+
+class TestMagok:
+    """A keresokifejezesek szarmaztatasa."""
+
+    def test_a_szoftveres_iparagot_kiszurjuk(self):
+        """⚠️ EZ A TESZT PENZT OR, ES VERSENYTARSNAK KULDOTT LEVELET ELOZ MEG.
+
+        Eles eset (2026-09-08, az elso mag-keszites): a "Melon HR Technology"
+        fajdalmabol az AI a "HR szoftver fejleszto cegek" es a "toborzasi
+        platform" kereseseket adta -- vagyis a SAJAT VERSENYTARSAINKAT. Az
+        engine `exclude_hard`-ja ezt elkapna, de csak MIUTAN mar fizettunk a
+        keresesert, a crawlert es az AI-hivasert.
+        """
+        from leadgen import lookalike
+        for iparag in ("HR-technológia és digitális toborzási platformok",
+                       "egyedi szoftverfejlesztés", "webfejlesztő stúdió",
+                       "digitális ügynökség", "SaaS megoldások"):
+            assert lookalike._tiltott_iparag(iparag), \
+                f"atengedtuk: {iparag}"
+
+    def test_a_valodi_celiparagokat_atengedjuk(self):
+        from leadgen import lookalike
+        for iparag in ("gépjárműjavítás és autószerviz",
+                       "mezőgazdasági gépek gyártása és szervizelése",
+                       "távfelügyeleti és biztonságtechnikai szolgáltatás"):
+            assert not lookalike._tiltott_iparag(iparag), \
+                f"tevesen kiszurtuk: {iparag}"
+
+    def test_az_ELUTASITAST_is_rogzitjuk(self):
+        """⚠️ EZ A TESZT PENZT OR, ES A LANC SEBESSEGET.
+
+        Eles meres (2026-09-08, az elso ket futas): az elso kor 8 fajdalmat
+        utasitott el, a masodik UGYANAZT A 8-AT ujra feldolgozta -- mert
+        csak a SIKERES magok hagytak nyomot. Igy minden napi lanc ujra
+        kifizetne ugyanazokat az AI-hivasokat, es a lepes egyre lassabb lenne
+        (merve: 20 hivas tobb mint 2 perc).
+
+        Ugyanaz a minta, mint a `source_runs`-nal: amit egyszer eldontottunk,
+        azt ne dontsuk el megegyszer penzert.
+        """
+        import inspect
+        from leadgen import lookalike
+
+        forras = inspect.getsource(lookalike.magok_keszitese)
+        elutasito_ag = forras.split("if indok:")[1].split("continue")[0]
+        assert "_elutasitas_rogzitese" in elutasito_ag, \
+            "az elutasitas nem hagy nyomot -- holnap ujra kifizetjuk"
+
+        # A munkalista-lekerdezes MINDEN mar meglevo sort zar ki, nem csak az
+        # aktivakat -- kulonben a rogzitett elutasitas mit sem erne.
+        munkalista = inspect.getsource(lookalike._magok_kellenek)
+        assert "aktiv" not in munkalista, \
+            "a munkalista csak az aktiv magokat zarja ki -- az elutasitottak " \
+            "igy ujra bekerulnenek"

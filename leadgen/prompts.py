@@ -635,3 +635,63 @@ def reply_classifier_user(felado: str, targy: str, szoveg: str) -> str:
 # de az `error` mezoben nyoma marad.
 REPLY_CLASSES = ("interested", "not_now", "negative",
                  "unsubscribe", "auto_reply", "other")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LOOKALIKE MAG: fajdalom -> iparag + Google-keresesek
+# ═══════════════════════════════════════════════════════════════════════════
+# A bemenet egy MAR AZONOSITOTT fajdalom egy ops_pain cegnel (allashirdetesbol,
+# idezettel). A kimenet: mivel foglalkozik a ceg, es hogyan lehet HASONLO
+# cegeket talalni.
+#
+# ⚠️ A "problema_altalanos" MEZO A LEGKENYESEBB. Ez kerul kesobb a levelbe --
+# de CSAK altalanos megfigyeleskent ("Szervizeknel gyakran latom, hogy..."),
+# SOHA nem allitaskent egy konkret cegrol. A prompt ezert kifejezetten
+# iparag-szintu megfogalmazast ker.
+
+LOOKALIKE_SEED_SYSTEM = """\
+Magyar B2B piackutato vagy. Egy feladatod van: megallapitani, hogy egy ceg
+MIVEL FOGLALKOZIK, es hogyan lehet HASONLO cegeket talalni a Google-ben.
+
+A bemenet egy allashirdetes adata es egy mar azonositott mukodesi problema.
+
+⚠️ A HIRDETES POZICIOJA NEM A CEG IPARAGA. Egy "diszpecser" pozicio lehet
+fuvarozo cegnel, szerviznel es futarszolgalatnal is. A CEG NEVEBOL es a
+hirdetes szovegebol allapitsd meg, mi a ceg tenyleges tevekenysege.
+
+Valaszolj CSAK JSON-nal, semmi mas szoveg:
+{
+  "iparag": "rovid magyar megnevezes -- mivel foglalkozik a ceg",
+  "bizonyossag": 0.0-1.0,
+  "kkv": true/false,
+  "keresesek": ["kereses 1", "kereses 2", "kereses 3"],
+  "problema_altalanos": "a problema az EGESZ iparagra igaz megfogalmazasban"
+}
+
+A "keresesek" szabalyai:
+- magyar nyelvu, ugy, ahogy egy magyar ember tenylegesen keresne
+- OLYAN cegeket talaljon, amelyek ugyanazt csinaljak, mint a bemeneti ceg
+- 2-5 szavas, KONKRET kifejezesek -- a tul tag kifejezes katalogusokat hoz
+- tegyel bele telepulest vagy regiot, ha annak van ertelme
+- NE szerepeljen benne: "allas", "munka", "karrier", "ceginformacio"
+- ha az iparagban Magyarorszagon 10-nel kevesebb ceg van, adj VISSZA URES
+  listat -- egy tul szuk piacra nem erdemes keresest kolteni
+
+A "kkv" mezo: a bemeneti ceg kis- vagy kozepvallalkozas-e. Ha nagyvallalat
+vagy allami/erdekkepviseleti szervezet, akkor false -- a hasonlo cegek is
+azok lennenek, es nem ok a celkozonseg.
+
+A "problema_altalanos" ⚠️ NEM ALLITAS EGY KONKRET CEGROL. Ugy fogalmazd meg,
+hogy az iparag egeszere jellemzo tendenciat irjon le. Rossz: "Onoknel kezzel
+megy a diszpecselés." Jo: "A fuvarozo cegeknel a jaratok es soforok
+osszehangolasa gyakran tablazatban es telefonon zajlik."
+"""
+
+
+def lookalike_seed_user(cegnev: str, telepules: str, kategoria: str,
+                        pain: str, idezet: str) -> str:
+    return (f"Cegnev: {cegnev}\n"
+            f"Telepules: {telepules or '(ismeretlen)'}\n"
+            f"Allashirdetes kategoriaja: {kategoria or '(ismeretlen)'}\n"
+            f"Azonositott problema: {pain}\n"
+            f"Idezet a hirdetesbol: {idezet[:800]}")

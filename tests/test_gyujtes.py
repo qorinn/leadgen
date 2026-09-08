@@ -293,6 +293,32 @@ class TestPotlasMindenForrasra:
         assert ["ingest", "potlas", "--engine", "ops_pain"] in potlasok, \
             "az allashirdetesek potlasa hianyzik -- a kifizetett adat beragadna"
 
+    def test_minden_potlas_lepeshez_van_BEKOTOTT_forras(self):
+        """⚠️ A LANC-LEPES MEGLETE NEM ELEG -- ELES HIBA (2026-09-08).
+
+        A `potlas-lookalike` lepes bekerult a lancba, es exit 0-val le is
+        futott -- de a CLI feltetelekbol vezette le, melyik forrast potolja,
+        es az `ops_lookalike` egyik agra sem illett. A lepes tehat CSENDBEN
+        NEM CSINALT SEMMIT. A napi naplo egyetlen "Engine: ..." sort mutatott
+        volna, ami megkulonboztethetetlen a "nincs mit potolni"-tol.
+
+        Ezert nem a lepes letet nezzuk, hanem hogy a lepes altal hivott
+        engine-hez tartozik-e tenylegesen forras.
+        """
+        from leadgen import cli, schedule
+
+        for lepes in schedule.lepesek():
+            if lepes.argv[:2] != ["ingest", "potlas"]:
+                continue
+            # `--engine X` vagy az alapertelmezes (agency_partner)
+            engine_kulcs = "agency_partner"
+            if "--engine" in lepes.argv:
+                engine_kulcs = lepes.argv[lepes.argv.index("--engine") + 1]
+            assert cli._POTLAS_FORRASOK.get(engine_kulcs), (
+                f"a(z) {lepes.nev!r} lanc-lepes a {engine_kulcs!r} engine-t "
+                "potolna, de ahhoz nincs bekotott forras a "
+                "cli._POTLAS_FORRASOK tablaban -- a lepes csendben ures lenne")
+
     def test_a_potlas_az_ingest_utan_van(self):
         """A potlas azt szedi ossze, amit az AZNAPI ingest felig irt ki."""
         from leadgen import schedule

@@ -290,6 +290,42 @@ nem volt email címük. Az `enrich` után kiment volna, jóváhagyás nélkül.
 **Új kampány élesítése: szöveg átírása → `preview.py` → felvétel az
 `APPROVED_CAMPAIGNS`-ba.** Tesztsor őrzi, hogy a vázlatok ne legyenek benne.
 
+**Az `ops_lookalike` az EGYETLEN engine, ami nem bizonyítékból indul — és
+ezért külön szabályok vonatkoznak rá.** Minden más engine a cég *saját*
+weboldalából vagy *saját* álláshirdetéséből dolgozik. Itt a fájdalom egy
+**másik cég** hirdetéséből származó feltételezés: azért keressük meg a B
+céget, mert ugyanazt csinálja, mint az A cég, akinek ismerjük a baját.
+**A feltételezés céloz, nem állít.** A levélben a hipotézis csak a célzást
+vezérli (a címzett nem látja); a személyre szabott mondatnak a cég saját
+weboldalából kell idéznie, a szakmai megfigyelés pedig csak általánosként
+mondható ki („Szervizeknél gyakran látom, hogy…"), „önöknél" alakban soha.
+A `grounding.py` ezt **nem tudja kikényszeríteni**, mert nincs mihez
+hasonlítani a fájdalmat — a védelem a promptban és a sablonban van.
+
+**Az `enabled` NEM a küldés kapuja.** Az `ops_lookalike` 2026-09-08 óta
+`enabled=True` (gyűjt), de a kampánya **nincs** az `APPROVED_CAMPAIGNS`-ben,
+tehát levél nem mehet ki. Az `enabled` csak az `engines.get()`-et nyitja meg.
+Aki egyszer a kettőt összekeveri, egy feltételezésre épülő levelet küldene ki
+tényként. Tesztsor őrzi a két dolog függetlenségét.
+
+**A lookalike magok szándékosan STABILAK, és az elutasítás is nyomot hagy.**
+A keresőkifejezéseket AI származtatja, aminek a kimenete nem determinisztikus
+— ugyanarra a fájdalomra holnap más kifejezés jöhetne ki. A `source_runs`
+dedup viszont a **kifejezés szövegére** kulcsol, tehát egy elmozdult
+kifejezés új keresésnek látszana, és újra kifizetnénk ugyanazokat a cégeket.
+Ugyanez az ok miatt kap a **visszautasított** fájdalom is sort
+(`aktiv=false` + `indok`): mérve 2026-09-08-án, e nélkül a második futás
+ugyanazt a 8 fájdalmat dolgozta fel újra, és a lépés napról napra lassult
+(20 hívás > 2 perc). Ugyanaz a minta, mint a `source_runs`-nál: amit egyszer
+eldöntöttünk, azt ne döntsük el mégegyszer pénzért.
+
+**A magból nem lehet szoftvercéget keresni.** A `lookalike._TILTOTT_IPARAG`
+kiszűri a szoftver/webfejlesztés/ügynökség/SaaS iparágakat. Éles eset: a
+„Melon HR Technology" fájdalmából az AI a *„HR szoftver fejlesztő cégek"*
+keresést származtatta — vagyis a saját versenytársainkat. Az engine
+`exclude_hard`-ja ezt elkapná, de csak **miután már fizettünk** a keresésért,
+a crawlért és az AI-hívásért.
+
 **Az evidence grounding NEM AI-hívás.** [leadgen/grounding.py](leadgen/grounding.py):
 szóköz- és kisbetű-normalizálás, majd string-keresés a forrásszövegben, 40
 karakteres részleges egyezéssel. Amit **nem** normalizálunk: ékezet, ragozás,

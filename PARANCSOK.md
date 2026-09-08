@@ -51,6 +51,10 @@ mutatja, hogy fogy a sor:
 > a `compass/crawler-google-places` ($0,006/találat). A `--dry` mindig kiírja,
 > melyik fut és mennyibe kerülne. Actort váltani nem futtatja újra a már
 > elvégzett kereséseket — arra a `--force` való.
+| `ingest lookalike` | hasonló cégek Google-kereséssel (az ops_pain fájdalmaiból) |
+| `ingest lookalike --dry` | megmutatja, mit keresne — nem költ |
+| `lookalike seeds` | keresőkifejezések készítése a mai fájdalmakból (AI, olcsó) |
+| `lookalike list` | mi áll készen, és melyik fájdalomból |
 | `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan Maps-találatok pótlása |
 | `ingest potlas --engine ops_pain` | ugyanaz az álláshirdetésekre |
 | `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |
@@ -73,6 +77,19 @@ mutatja, hogy fogy a sor:
 > ha egy forrás pótlása kimaradna, a kifizetett adata **véglegesen beragadna**.
 > A napi lánc mindkettőt futtatja, és egy tesztsor őrzi, hogy egy új forrás
 > se maradhasson le róla.
+
+> **Mi az a `lookalike`?** Az `ops_pain` kampány minden cégnél azonosít egy
+> működési problémát az álláshirdetésből (pl. „szervizkoordináció és
+> nyilvántartás"). Ez a forrás megkeresi azokat a cégeket, **akik ugyanazt
+> csinálják** — feltételezve, hogy hasonló a bajuk.
+>
+> Két lépés: a `lookalike seeds` az AI-jal kitalálja, mi a cég iparága és
+> hogyan lehet hasonlókat keresni; az `ingest lookalike` pedig lefuttatja a
+> kereséseket. Mindkettő a napi lánc része.
+>
+> **⚠️ Ezek a cégek egyelőre NEM kapnak levelet.** Az `ops_lookalike` kampány
+> nincs a jóváhagyottak közt, mert még nincs sablonja. Amíg nincs, a rendszer
+> gyűjt, de nem küld.
 
 > **Az `ingest` folytatólagos.** Megjegyzi, melyik (kifejezés + település) párost
 > futtatta már le, és legközelebb a következővel folytatja. Ha a `--max-results`

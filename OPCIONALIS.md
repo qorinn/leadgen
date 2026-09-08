@@ -369,7 +369,7 @@ lenne.
 
 ---
 
-### C3. Google keresési találatok mint lead-forrás — MEGTERVEZVE, még nem épül
+### C3. Google keresési találatok mint lead-forrás — ✅ MEGÉPÜLT (2026-09-08)
 
 **A felvetés** (2026-09-04): a Google Maps-alapú `agency_partner` motor
 véges (60-300 cég Magyarországon); a Google keresési index gyakorlatilag
@@ -384,6 +384,16 @@ találatok és az elavultsági jel (a tech-ujjlenyomat **már megvan** a
 2026-09-03-i „alkalmazás, ne weboldal" döntéssel, és a nyitott kérdések
 (kulcsszó-lista, minősítési küszöbök).
 
-**Mikor éri meg:** amikor a lead-mennyiség ténylegesen korlátoz, nem a
-küldési keret vagy az emberi átnézési kapacitás. 2026-09-04-én még nem ez
-a helyzet.
+**Ami megépült (2026-09-08):** `leadgen/sources/serp.py` + `leadgen/lookalike.py`
++ az `ops_lookalike` engine. A célzási logika viszont **más lett, mint a
+terv 6. pontjában**: nem iparág × település kombinációkat drótoztunk be
+(az volt a terv 1. számú nyitott kérdése), hanem a keresőkifejezések az
+`ops_pain` már kinyert fájdalmaiból származnak — ez a felhasználó ötlete.
+
+Az SEO-szög **kimaradt**: a `SZOLGALTATASOK.md` szerint SEO csak saját
+készítésű oldalhoz vállalható, tehát idegen oldalra ígérni téves ígéret
+lenne. A 2. oldali találatokat ettől még gyűjtjük.
+
+**Ami még hátra van a levélküldésig:** cégnév javítása a crawlból, AI
+mondatgenerátor a cég saját weboldalából, minősítési küszöbök, és a három
+sablon (ez utóbbi a felhasználóé).

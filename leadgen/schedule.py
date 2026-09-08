@@ -167,6 +167,26 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # alapertelmezese miatt csak a Mapset potolna.)
         Lepes("potlas-ops-pain", ["ingest", "potlas", "--engine", "ops_pain"],
               "ugyanaz az allashirdetesekre (INGYENES)"),
+        # FIZETOS, de nagysagrenddel olcsobb a tobbinel (~$0.0005/kereses).
+        #
+        # A MAGOKAT NEM ITT KESZITJUK: azok a `score` lepes utan jonnek
+        # (`lookalike-seeds`), mert a `score` termeli a fajdalmakat, amikbol
+        # szarmaznak. Ez a lepes tehat a TEGNAPI magokkal dolgozik -- es ez
+        # szandekos: igy a ma behozott cegek MEG MA atmennek az enrichen,
+        # nem varnak egy napot a kovetkezo lancra.
+        #
+        # A `--max-results 40` a koltsegfek ES az utemezes: keresesenkent 20
+        # talalat jon, tehat ez naponta ket keresest jelent. A tobbi var; a
+        # `hatralevo` szam mutatja, mennyi.
+        #
+        # ⚠️ A CEGEK NEM KAPNAK LEVELET: az `ops_lookalike` kampany nincs a
+        # contract.APPROVED_CAMPAIGNS-ben. Ez a lepes GYUJT, nem kuld.
+        Lepes("ingest-lookalike",
+              ["ingest", "lookalike", "--max-results", "40"],
+              "hasonlo cegek Google-keresessel (FIZETOS, keret: 40 talalat)"),
+        Lepes("potlas-lookalike",
+              ["ingest", "potlas", "--engine", "ops_lookalike"],
+              "ugyanaz a keresesi talalatokra (INGYENES)"),
         # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.10/nap.
         #
         # MIERT AZ ENRICH ELOTT: a feloldott ceg `new` allapotba kerul, amit az
@@ -201,6 +221,20 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
               "8.2: ki keszitette a weboldalt, es el-e meg"),
         Lepes("score", ["score", "--limit", "50"],
               "AI-minosites + evidence grounding"),
+        # A SORREND KOTOTT: a `score` termeli a fajdalmakat
+        # (`opportunity_angles.pain`), ez a lepes pedig azokbol szarmaztat
+        # iparagot es keresokifejezest. Elotte futva mindig a tegnapi
+        # fajdalmakat latna, es egy uj vertikum egy napot csuszna.
+        #
+        # A KERESES viszont a lanc ELEJEN van (`ingest-lookalike`) -- az a
+        # TEGNAPI magokkal dolgozik, hogy a behozott cegek meg ma atmenjenek
+        # az enrichen. A ketto tehat szandekosan van szetvalasztva.
+        #
+        # Olcso (~$0.0005/fajdalom), es csak az UJ fajdalmakra fut: a mar
+        # meglevo magokat nem szamolja ujra (az `--ujraszamol` kimondott
+        # dontes, mert az elmozdulo kifejezesek ujrafizetest okoznanak).
+        Lepes("lookalike-seeds", ["lookalike", "seeds", "--limit", "20"],
+              "uj keresokifejezesek a mai fajdalmakbol (AI, olcso)"),
         Lepes("webshop", ["webshop-growth", "--limit", "50"],
               "8.3: dobozos webshop platform felismerese"),
         # A GUARDS A FEEDBACK ELE KELL. A guards IRJA a `bounces.csv`-t es a

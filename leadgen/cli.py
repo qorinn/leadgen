@@ -22,8 +22,8 @@ from pathlib import Path
 
 from . import (alerts, classify, config, db, deadev, dev, engines, evals,
                export, feedback, financials, llm, llmcheck, pipeline,
-               report, review, schedule, score, webshop)
-from .sources import maps, profession
+               lookalike, report, review, schedule, score, webshop)
+from .sources import maps, profession, serp
 
 
 def _cmd_db_migrate(_args: argparse.Namespace) -> int:
@@ -127,35 +127,54 @@ def _cmd_ingest_maps(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_ingest_potlas(args: argparse.Namespace) -> int:
-    """MINDEN forras potlasa, nem csak a Mapse.
+# Melyik engine-hez melyik forras potlasa tartozik.
+#
+# ⚠️ MIERT TABLAZAT, ES NEM `if` -- ELES HIBA (2026-09-08): a korabbi valtozat
+# feltetelekbol vezette le a forrasokat (`if engine.maps_searches`, `if
+# engine.key == 'ops_pain'`). Az `ops_lookalike` egyik agra sem illett, ezert
+# az `ingest potlas --engine ops_lookalike` CSENDBEN NEM CSINALT SEMMIT: a
+# lanc-lepes lefutott, exit 0-val, ures kimenettel. Egy elszallt keresesi
+# ingest adata igy beragadt volna, mert a `mar_lefutott` mar kizarja a
+# kifizetett kereseseket.
+#
+# Tablazatban a hiany LATSZIK, es tesztsor is ellenorizheto (lasd
+# `test_serp.py`: minden fizetos forrasnak van potlasa).
+_POTLAS_FORRASOK: dict[str, list[tuple[str, object]]] = {
+    "agency_partner": [("Google Maps", maps.potlas)],
+    "ops_pain": [("Profession.hu", profession.potlas)],
+    "ops_lookalike": [("Google kereses", serp.potlas)],
+}
 
-    ⚠️ MIERT MIND: a `_mar_futott` kizarja azokat a kereseseket, amikert MAR
-    FIZETTUNK -- eppen azert, hogy ne vegyuk meg megegyszer. Ennek az ara az,
-    hogy az adatot valakinek be KELL hoznia. Ha egy forras potlasa kimaradna,
-    a kifizetett adata csendben beragadna: a kereses tobbe nem futna le, es
-    senki nem nezne a nyers sorokra.
+
+def _cmd_ingest_potlas(args: argparse.Namespace) -> int:
+    """Az engine MINDEN forrasanak potlasa.
+
+    ⚠️ MIERT KELL MINDEN FORRASRA: a `mar_lefutott` kizarja azokat a
+    kereseseket, amikert MAR FIZETTUNK -- eppen azert, hogy ne vegyuk meg
+    megegyszer. Ennek az ara, hogy az adatot valakinek be KELL hoznia. Ha egy
+    forras potlasa kimarad, a kifizetett adata csendben beragad.
     """
-    engine = engines.get(args.engine)
+    # A `get()` kikapcsolt engine-re hibat dob -- a POTLAS viszont ingyenes es
+    # a minositestol fuggetlen, ezert kozvetlenul olvassuk.
+    engine = engines.ALL_ENGINES.get(args.engine)
+    if engine is None:
+        elerheto = ", ".join(sorted(engines.ALL_ENGINES))
+        raise SystemExit(f"HIBA: ismeretlen engine: {args.engine!r}\n"
+                         f"  Elerheto: {elerheto}")
     print(f"Engine: {engine.label}")
+
+    forrasok = _POTLAS_FORRASOK.get(engine.key, [])
+    if not forrasok:
+        print(f"  Ehhez az engine-hez nincs bekotott forras "
+              f"(_POTLAS_FORRASOK, cli.py).")
+        return 0
+
     osszes = {"talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
               "kulcs_nelkul": 0, "hibas": 0}
-
-    forrasok = []
-    if engine.maps_searches:
-        forrasok.append(("Google Maps", lambda: maps.potlas(engine, dry=args.dry)))
-    # A Profession.hu az `ops_pain` engine forrasa. A `get()` kikapcsolt
-    # engine-re hibat dob, ezert kozvetlenul olvassuk -- a POTLAS a
-    # minositestol fuggetlen, es ingyenes.
-    ops_pain = engines.ALL_ENGINES.get("ops_pain")
-    if ops_pain is not None and engine.key == ops_pain.key:
-        forrasok.append(("Profession.hu",
-                         lambda: profession.potlas(ops_pain, dry=args.dry)))
-
-    for nev, futtat in forrasok:
+    for nev, potlas_fv in forrasok:
         if len(forrasok) > 1:
             print(f"\n-- {nev} --")
-        stats = futtat()
+        stats = potlas_fv(engine, dry=args.dry)
         for kulcs in osszes:
             osszes[kulcs] += stats.get(kulcs, 0)
 
@@ -225,6 +244,34 @@ def _cmd_ingest_ops_pain(args: argparse.Namespace) -> int:
                       location=args.location or "",
                       resolve_maps=args.resolve_maps,
                       refresh_days=args.refresh_days, force=args.force)
+    return 0
+
+
+def _cmd_ingest_lookalike(args: argparse.Namespace) -> int:
+    """Hasonlo cegek keresese az ops_pain fajdalmaibol szarmaztatott
+    kifejezesekkel."""
+    engine = engines.ALL_ENGINES["ops_lookalike"]
+    print(f"Engine: {engine.label}")
+    kifejezesek = tuple(lookalike.keresesek(limit=args.limit_searches))
+    if not kifejezesek:
+        print("  Nincs egyetlen keresokifejezes sem.")
+        print("  Eloszor a magokat kell elkesziteni:")
+        print("    ./leadgen.sh lookalike seeds")
+        return 0
+    serp.ingest(engine, keresesek=kifejezesek, max_results=args.max_results,
+                dry=args.dry, refresh_days=args.refresh_days, force=args.force)
+    if not args.dry:
+        print("\n  ⚠️ Ezek a cegek NEM kapnak levelet: az `ops_lookalike`")
+        print("     kampany nincs a contract.APPROVED_CAMPAIGNS-ben.")
+    return 0
+
+
+def _cmd_lookalike(args: argparse.Namespace) -> int:
+    if args.lookalike_cmd == "seeds":
+        lookalike.magok_keszitese(limit=args.limit, dry=args.dry,
+                                  ujraszamol=args.ujraszamol)
+    else:
+        lookalike.magok_riport()
     return 0
 
 
@@ -685,6 +732,36 @@ def build_parser() -> argparse.ArgumentParser:
     op.add_argument("--force", action="store_true",
                     help="minden kereses fusson, meg a ma mar lefuttatottak is")
     op.set_defaults(func=_cmd_ingest_ops_pain)
+
+    lk = ing_sub.add_parser(
+        "lookalike",
+        help="hasonlo cegek Google-keresessel (az ops_pain fajdalmaibol)")
+    lk.add_argument("--max-results", type=int, default=40,
+                    help="felso korlat a TELJES futasra (koltsegfek)")
+    lk.add_argument("--limit-searches", type=int, default=0,
+                    help="ennyi keresokifejezest hasznaljon (0 = mind)")
+    lk.add_argument("--dry", action="store_true", help="csak a terv -- NEM kolt")
+    lk.add_argument("--refresh-days", type=int, default=30,
+                    help="ennyi napnal regebbi kereses futhat ujra")
+    lk.add_argument("--force", action="store_true",
+                    help="minden kereses fusson, a mar lefuttatottak is")
+    lk.set_defaults(func=_cmd_ingest_lookalike)
+
+    la = sub.add_parser(
+        "lookalike",
+        help="a hasonlo-ceg keresesek magjai (iparag + keresokifejezesek)")
+    la_sub = la.add_subparsers(dest="lookalike_cmd")
+    ls = la_sub.add_parser("seeds",
+                           help="magok keszitese a meglevo fajdalmakbol (AI)")
+    ls.add_argument("--limit", type=int, default=20)
+    ls.add_argument("--dry", action="store_true", help="nem ir DB-be")
+    ls.add_argument("--ujraszamol", action="store_true",
+                    help="a MAR MEGLEVO magokat is ujraszamolja (kimondott "
+                         "dontes: az elmozdulo kifejezesek ujrafizetest okoznak)")
+    ls.set_defaults(func=_cmd_lookalike)
+    la_sub.add_parser("list", help="mi all keszen").set_defaults(
+        func=_cmd_lookalike)
+    la.set_defaults(func=_cmd_lookalike, lookalike_cmd=None)
 
     lc = sub.add_parser("llm-check",
                         help="eles API-teszt: mukodik-e, es MENNYIBE kerul")

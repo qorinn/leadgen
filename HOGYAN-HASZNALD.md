@@ -1061,6 +1061,48 @@ feedback-import fájlonként.
 
 ---
 
+## 18. folyamat — Hasonló cégek keresése  *(új, még csak gyűjt)*
+
+**Mikor:** magától fut, minden reggel. Neked most nincs vele dolgod.
+
+**Mi ez, egyszerűen:** a 8. folyamat (álláshirdetések) minden cégnél
+megtalál egy konkrét működési problémát — például *„szervizkoordináció és
+nyilvántartás"*. Ez a folyamat megkeresi azokat a cégeket, **akik ugyanazt
+csinálják**, feltételezve, hogy hasonló a bajuk.
+
+Két lépésben megy, mindkettő a napi lánc része:
+
+```bash
+./leadgen.sh lookalike seeds     # az AI kitalálja: mi az iparág, mit keressünk
+./leadgen.sh ingest lookalike    # lefuttatja a kereséseket a Google-ben
+./leadgen.sh lookalike list      # mi áll készen, és melyik problémából
+```
+
+**⚠️ Ezek a cégek egyelőre NEM kapnak levelet.** Szándékosan. Amíg nincs
+sablon a kampányhoz, a rendszer csak gyűjt. Ez most azt teszteli, hogy a
+gyűjtés hibátlanul fut-e.
+
+**Miért kell hozzá külön levélszöveg** (és miért nem jó a 8. folyamaté): az
+álláshirdetéses levél arra hivatkozik, hogy *„láttam a hirdetésüket"*. Ezeknek
+a cégeknek nincs hirdetésük — róluk **semmit nem tudunk**, csak azt, hogy
+ugyanabban a szakmában vannak. A levél tehát nem állíthatja, hogy nekik ilyen
+problémájuk van. Az majd úgy fog működni, hogy a szakmáról mond általános
+megfigyelést, a személyes rész pedig **a saját weboldalukból** idéz.
+
+**Az AI nem mindenből csinál keresést**, és ez szándékos:
+
+| Kihagyja | Miért |
+|---|---|
+| nagyvállalat, egyetem, kamara | a hasonló cégek is azok lennének — nem ők a célközönség |
+| szoftvercég, ügynökség | ezek a **versenytársaid** lennének |
+| bizonytalan besorolás | a rossz iparág nem „kicsit rosszabb", hanem teljesen más |
+
+**Mi van még hátra**, mielőtt ez levelet küldhet: a cégnevek javítása, egy új
+AI-mondatgenerátor, a minősítés beállítása — és a **három levélszöveg, amit
+neked kell megírnod**. Szólok, amikor a többi kész.
+
+---
+
 ## 17. folyamat — A felület
 
 **Mikor:** bármikor — a napi rutin terminál nélkül, elejétől végig
@@ -1115,8 +1157,18 @@ gombot mutat — nem fagy be és nem üres képernyőt ad.
 A **webes felület** (13. szakasz, [WEBUI-TERV.md](WEBUI-TERV.md)) 2026-08-30-án
 lezárult (F0–F11): minden tervezett képernyő megvan, hibaállapotokkal,
 API-szerződés tesztekkel, és a napi rutin terminál nélkül végigvihető rajta —
-lásd „17. folyamat — A felület" fentebb. Jelenleg nincs ismert hiányzó
-funkció ezen a listán.
+lásd „17. folyamat — A felület" fentebb.
+
+**Ami épül:** a **hasonló cégek keresése** (18. folyamat) gyűjt, de még nem
+küld levelet. Ami hiányzik hozzá:
+
+| Mi hiányzik | Kié |
+|---|---|
+| a cégnevek javítása (most a Google találat címéből jönnek, néha „Rólunk") | a fejlesztés |
+| AI-mondatgenerátor, ami a cég **saját weboldalából** idéz | a fejlesztés |
+| minősítés: mikor jó egy ilyen lead | a fejlesztés |
+| **a három levélszöveg megírása** | **te** |
+| a kampány jóváhagyása (`APPROVED_CAMPAIGNS`) | te |
 
 ---
 

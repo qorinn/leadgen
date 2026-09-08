@@ -210,6 +210,23 @@ KATALOGUS: tuple[Parancs, ...] = (
         ("ingest", "potlas", "--engine", "ops_pain"), (),
     ),
     Parancs(
+        "ingest-lookalike", "Uj cegek: hasonlo cegek keresese",
+        "Google-kereses az ops_pain fajdalmaibol szarmaztatott kifejezesekkel. "
+        "A cegek NEM kapnak levelet: az ops_lookalike kampany nincs jovahagyva.",
+        ("ingest", "lookalike"), (_MAX_RESULTS,),
+        apify=True, apify_darab_parametere="max_results",
+    ),
+    Parancs(
+        "ingest-potlas-lookalike", "Kifizetett keresesi talalatok potlasa",
+        "Ugyanaz a Google-keresesekre. INGYENES.",
+        ("ingest", "potlas", "--engine", "ops_lookalike"), (),
+    ),
+    Parancs(
+        "lookalike-seeds", "Keresokifejezesek keszitese",
+        "A mai fajdalmakbol iparag + Google-keresesek (AI, olcso).",
+        ("lookalike", "seeds"), (_LIMIT,),
+    ),
+    Parancs(
         "ingest-ops-pain", "Uj cegek: Profession.hu",
         "Allashirdetesekbol szarmazo cegek betoltese.",
         ("ingest", "ops-pain"), (_MAX_RESULTS,),
@@ -244,6 +261,9 @@ LANC_LEPES_JOB_KULCS = {
     "ingest-ops-pain": "ingest-ops-pain",
     "potlas": "ingest-potlas",
     "potlas-ops-pain": "ingest-potlas-ops-pain",
+    "ingest-lookalike": "ingest-lookalike",
+    "potlas-lookalike": "ingest-potlas-lookalike",
+    "lookalike-seeds": "lookalike-seeds",
     "resolve-domains": "resolve-domains",
     "enrich": "enrich",
     "qualify": "qualify",

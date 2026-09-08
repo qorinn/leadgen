@@ -455,11 +455,17 @@ OPS_LOOKALIKE = EngineDef(
     campaign="ops_lookalike",
     best_offer="webapp",
     base_score=25,          # gyengebb jel, mint az ops_pain 40-e
-    # ⚠️ KIKAPCSOLVA. A forras mar mukodik (`serp.py`), de a kampanynak MEG
-    # NINCS SABLONJA -- azt a felhasznalonak kell megirnia a templates.py-ban,
-    # es utana kerulhet a `contract.APPROVED_CAMPAIGNS`-be. Addig a cegek
-    # bejonnek es feldolgozodnak, de levél NEM megy ki.
-    enabled=False,
+    # BEKAPCSOLVA 2026-09-08, KIFEJEZETTEN GYUJTESRE. A felhasznaloi dontes
+    # szo szerint: "az enginet bekapcsolhatod, hogy holnap mar scrapeljen,
+    # gyujtson, es lassuk, ha hibara fut - a kuldesbe meg nem kell hozzaadni
+    # az eredmenyeket".
+    #
+    # ⚠️ AZ `enabled` NEM A KULDES KAPUJA. Ez csak az `engines.get()`-et
+    # nyitja meg (CLI-parancsok). A kuldest a `contract.APPROVED_CAMPAIGNS`
+    # zarja, amiben az `ops_lookalike` SZANDEKOSAN nincs benne -- es tesztsor
+    # rogziti a jovahagyott halmazt, tehat a bekerulese kimondott dontes lesz,
+    # nem egy `enabled=True` mellekhatasa.
+    enabled=True,
     qualifier=Qualifier(
         # Az ELOSZURES: olyan jeleket keresunk a ceg sajat weboldalan, amik
         # mukodesi osszetettsegre utalnak. NEM a fajdalom bizonyiteka -- csak
