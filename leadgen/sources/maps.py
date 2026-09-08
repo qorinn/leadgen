@@ -17,7 +17,7 @@ from typing import Callable
 from .. import config, db, pricing, storage
 from ..blocklist import resolve_company_key
 from ..engines import EngineDef, MapsSearch
-from . import apify
+from . import apify, gyujtes
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  MELYIK ACTOR HOZZA A TALALATOKAT
@@ -455,45 +455,7 @@ def _mar_lefutott(engine: EngineDef, refresh_days: int) -> set[tuple[str, str]]:
     Profession.hu futasai is, es egy engine-nek elvileg lehet mindket forrasa.
     Egy allashirdetes-kereses nem szamit elvegzett Maps-keresesnek.
     """
-    rows = db.query(
-        """
-        select term, location from source_runs
-         where engine_key = %s and actor = any(%s)
-           and (%s = 0 or run_at > now() - make_interval(days => %s))
-        """,
-        (engine.key, sorted(ACTOROK), refresh_days, refresh_days),
-    )
-    kesz = {(r["term"], r["location"]) for r in rows}
-
-    # ⚠️ AMIERT MAR FIZETTUNK, AZT SEM FUTTATJUK UJRA.
-    #
-    # A `source_runs` sor a feldolgozas VEGEN keletkezik, ugyanabban a
-    # tranzakcioban, mint a ceghez kapcsolas -- szandekosan, hogy egy elszallt
-    # feldolgozas ne jelolje "keszne" a kereset. Csakhogy ennek volt egy
-    # ki nem mondott ara: ha az ingest elszallt, a KOVETKEZO NAP ugyanazt a
-    # keresest ujra megvette.
-    #
-    # Merve (2026-09-07, a mult heti Apify-szamlan):
-    #     08-29, 08-30, 08-31, 09-01, 09-03  'online marketing ugynokseg' @ Debrecen
-    #     09-05  ugyanaz @ Szeged  -- HAROMSZOR egy napon
-    #     09-06  ugyanaz @ Pecs    -- HAROMSZOR egy napon
-    # Mind kifizetve, es nulla uj ceg: a debreceni ugynoksegeket mar 08-21-en
-    # begyujtottuk. A tolcser teteje kozben ugy nezett ki, mintha elfogyott
-    # volna a piac -- pedig csak ugyanazt a fiokot nyitogattuk.
-    #
-    # Az `apify_runs` a FIZETES pillanataban keletkezik (018-as migracio),
-    # tehat egy elszallt futas is nyomot hagy. Az adata nem vesz el: azt az
-    # `ingest potlas` hozza be. Ujra megvenni tehat semmit nem oldana meg.
-    fizetett = db.query(
-        """
-        select term, location from apify_runs
-         where engine_key = %s
-           and (%s = 0 or started_at > now() - make_interval(days => %s))
-        """,
-        (engine.key, refresh_days, refresh_days),
-    )
-    kesz |= {(r["term"], r["location"]) for r in fizetett}
-    return kesz
+    return gyujtes.mar_lefutott(engine.key, tuple(sorted(ACTOROK)), refresh_days)
 
 
 def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
@@ -556,128 +518,57 @@ def ingest(engine: EngineDef, max_results: int = 50, dry: bool = False,
         print("  felvetele a leadgen/engines.py maps_searches mezojebe.")
         return stats
 
-    maradek = max_results
-    # ⚠️ A DB-KAPCSOLAT NEM LEHET NYITVA AZ APIFY-HIVAS ALATT.
-    #
-    # Korabban egyetlen `with db.connect()` fogta kozre az EGESZ ciklust --
-    # tehat a kapcsolat nyitva allt (tetlenul) minden Apify-hivas alatt is,
-    # ami 6-46 masodperc. A Supabase poolere a tetlen kapcsolatot lezarja, es
-    # a kovetkezo iras `psycopg.OperationalError: server closed the connection
-    # unexpectedly`-vel elszall.
-    #
-    # Merve: EZ okozta a 09-04-i es a 09-06-i ingest-bukast -- mindketto UTAN,
-    # hogy az actor mar lefutott es a talalatokat KIFIZETTUK (31 ill. 21
-    # talalat, $0.19 + $0.13). A hiba tehat nem "nem gyujtottunk", hanem
-    # "gyujtottunk, fizettunk, es eldobtuk".
-    #
-    # Mostantol minden DB-muvelet SAJAT, rovid eletu kapcsolatot nyit,
-    # KOZVETLENUL az iras elott. Az Apify-varakozas alatt nincs nyitott
-    # kapcsolat, amit a pooler lezarhatna.
-    for term, loc, search in tervezett:
-        if maradek <= 0:
-            stats["hatralevo"] = len(tervezett) - stats["lekerdezes"]
-            break
-        payload = valasztott.payload(
-            term, loc, min(maradek, search.max_per_search), search)
+    forras = gyujtes.Forras(
+        # A Maps az ENGINE KULCSAT irja a `sources.source_type`-ba (a
+        # Profession egy fix `profession` erteket) -- a ket konvencio elter,
+        # es a DB-ben mar mindketto benne van.
+        source_type=engine.key,
+        actor=valasztott.actor,
+        # ⚠️ MINDEN maps actor rokon: a dedup kerdese az, hogy "kerestunk mar
+        # erre a kifejezesre ezen a telepulesen", nem az, hogy melyik actor
+        # kereste. Actorra szurve egy actorvaltas ujra megvenne az egeszet.
+        rokon_actorok=tuple(sorted(ACTOROK)),
+        id_mezok=tuple(valasztott.id_mezok),
+        url_prefix="maps",
+        # A `maradek` a MEG HATRALEVO keret: az utolso lekerdezes se kerjen
+        # tobbet, mint amennyi a keretbol maradt.
+        payload=lambda lek, maradek: valasztott.payload(
+            lek.term, lek.location,
+            min(maradek, lek.extra.max_per_search), lek.extra),
+        feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(
+            cur, rekord, resz, valasztott, engine),
+    )
+    lekerdezesek = [
+        gyujtes.Lekerdezes(term=term, location=loc, extra=search)
+        for term, loc, search in tervezett
+    ]
+    return gyujtes.futtat(forras, engine, lekerdezesek, max_results, stats)
 
-        # A `run_actor` nem adja vissza a futas azonositoit -- a visszahivas
-        # viszont megkapja oket, tehat itt fogjuk el, hogy a feldolgozas
-        # vegen meg tudjuk jelolni importaltnak.
-        futas_nyom: dict[str, str] = {}
 
-        def _feljegyez(run_id: str, dataset_id: str,
-                       _t: str = term, _l: str = loc) -> None:
-            """A futas elindult -- MOSTANTOL FIZETUNK ERTE.
+def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict,
+                    valasztott: MapsActor, engine: EngineDef) -> None:
+    """Egy kifizetett Maps-talalatbol ceg. CSAK DB-muvelet.
 
-            Az alapertelmezett argumentumok (`_t`, `_l`) NEM kozmetika: a
-            closure kulonben a ciklusvaltozo VEGSO erteket latna, es minden
-            futas ugyanazzal a keresokifejezessel kerulne be.
+    ⚠️ IDE NEM JOHET HALOZATI HIVAS: a `gyujtes.futtat` ezt egy ujrajatszhato
+    tranzakcioban futtatja (a gep elalhat kozben, lasd `db.tranzakcio`), es
+    egy visszajatszas ujra kifizetne az Apify-hivast.
+    """
+    company_id, uj_ceg = _upsert_company(cur, valasztott.mezok(rekord.adat), engine)
+    if company_id is None:
+        cur.execute(
             """
-            futas_nyom["dataset_id"] = dataset_id
-            db.execute(
-                """
-                insert into apify_runs (run_id, dataset_id, actor, engine_key,
-                                        term, location)
-                     values (%s, %s, %s, %s, %s, %s)
-                on conflict (run_id) do nothing
-                """,
-                (run_id, dataset_id, valasztott.actor, engine.key, _t, _l))
+            update sources
+               set processing_status = 'unmatched',
+                   processing_note = 'nincs stabil cegazonosito'
+             where id = %s
+            """,
+            (rekord.source_id,),
+        )
+        resz["kulcs_nelkul"] = resz.get("kulcs_nelkul", 0) + 1
+        return
 
-        items = apify.run_actor(valasztott.actor, payload,
-                                run_indult=_feljegyez)
-        stats["lekerdezes"] += 1
-        maradek -= len(items)
-
-        # RAW-FIRST: ez a kulon tranzakcio commitol, mielott a ceghez
-        # kapcsolas elkezdodik. Egy kesobbi upsert-hiba sem gorgetheti
-        # vissza a mar kifizetett scraper-talalatokat.
-        nyers_rekordok = []
-        with db.connect() as raw_conn, raw_conn.cursor() as raw_cur:
-            for nyers in items:
-                source_url = storage.stable_source_url(
-                    nyers, "maps", valasztott.id_mezok)
-                raw = dict(nyers)
-                # Az ACTOR neve is bekerul: enelkul a `potlas` nem tudna,
-                # melyik mezoterkeppel kell olvasnia a nyers rekordot.
-                raw["_ingest_context"] = {"term": term, "location": loc,
-                                           "engine": engine.key,
-                                           "actor": valasztott.actor}
-                source_id, _ = storage.save_source(
-                    raw_cur, engine.key, source_url, raw,
-                    processing_status="discovered")
-                nyers_rekordok.append((valasztott.mezok(nyers), source_id))
-
-        # A CEGHEZ KAPCSOLAS is sajat, rovid eletu kapcsolatot kap: itt
-        # mar nincs kozben Apify-hivas, tehat a kapcsolat nem all tetlenul.
-        with db.connect() as conn, conn.cursor() as cur:
-            for item, source_id in nyers_rekordok:
-                stats["talalat"] += 1
-
-                company_id, uj_ceg = _upsert_company(cur, item, engine)
-                if company_id is None:
-                    cur.execute(
-                        """
-                        update sources
-                           set processing_status = 'unmatched',
-                               processing_note = 'nincs stabil cegazonosito'
-                         where id = %s
-                        """,
-                        (source_id,),
-                    )
-                    stats["kulcs_nelkul"] += 1
-                    continue
-
-                storage.link_source(cur, source_id, company_id)
-                if uj_ceg:
-                    stats["uj_ceg"] += 1
-                else:
-                    stats["mar_ismert"] += 1
-
-            # Az adat ATJOTT es fel van dolgozva -- a futas nem "behozando"
-            # tobbe. UGYANEBBEN a tranzakcioban, mint a ceghez kapcsolas: ha
-            # az elszall, a futas maradjon behozandonak.
-            if futas_nyom.get("dataset_id"):
-                cur.execute(
-                    "update apify_runs set imported_at = now(), items = %s "
-                    " where dataset_id = %s and imported_at is null",
-                    (len(items), futas_nyom["dataset_id"]))
-
-            # A lekerdezes lefutott -- jegyezzuk fel, hogy legkozelebb ne
-            # fizessunk ugyanezert megegyszer. UGYANABBAN a tranzakcioban,
-            # mint a ceghez kapcsolas: ha az elszall, a "mar lefutott"
-            # jelzes se maradjon ott -- kulonben a kovetkezo futas
-            # atugorna ezt a lekerdezest, es a talalatok elvesznenek.
-            cur.execute(
-                """
-                insert into source_runs (engine_key, actor, term, location,
-                                         results, new_companies)
-                     values (%s, %s, %s, %s, %s, %s)
-                on conflict (engine_key, actor, term, location) do update
-                        set results = excluded.results,
-                            new_companies = excluded.new_companies,
-                            run_at = now()
-                """,
-                (engine.key, valasztott.actor, term, loc,
-                 len(items), stats["uj_ceg"]),
-            )
-    return stats
+    storage.link_source(cur, rekord.source_id, company_id)
+    if uj_ceg:
+        resz["uj_ceg"] = resz.get("uj_ceg", 0) + 1
+    else:
+        resz["mar_ismert"] = resz.get("mar_ismert", 0) + 1

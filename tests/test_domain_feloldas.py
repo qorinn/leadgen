@@ -173,9 +173,10 @@ class TestIngestKapcsolatkezeles:
         import inspect
         import re
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps.ingest)
+        # A hivas a kozos vazba kerult -- az invarianst ott kell orizni.
+        forras = inspect.getsource(gyujtes.futtat)
         sorok = forras.split("\n")
 
         # Az `apify.run_actor` sorat keressuk, es megnezzuk, hogy folotte
@@ -477,9 +478,9 @@ class TestNemFizetunkKetszer:
         """
         import inspect
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps._mar_lefutott)
+        forras = inspect.getsource(gyujtes.mar_lefutott)
         assert "from apify_runs" in forras, \
             "egy elszallt ingest utan ujra megvesszuk ugyanazt a keresest"
 
@@ -490,9 +491,9 @@ class TestNemFizetunkKetszer:
         futasokat felejtenenk el (csak apify_runs)."""
         import inspect
 
-        from leadgen.sources import maps
+        from leadgen.sources import gyujtes
 
-        forras = inspect.getsource(maps._mar_lefutott)
+        forras = inspect.getsource(gyujtes.mar_lefutott)
         assert "from source_runs" in forras and "from apify_runs" in forras
         assert "kesz |=" in forras, "a ket halmaz nem egyesul"
 

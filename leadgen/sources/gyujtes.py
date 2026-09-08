@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""A FIZETOS gyujtes kozos vaza -- minden Apify-alapu leadforrasnak.
+
+MIERT VAN EZ A MODUL
+
+A Google Maps (`maps.py`) es a Profession.hu (`profession.py`) ingestje
+hat lepesbol all, es ebbol OT szo szerint ugyanaz. A hatodik -- "a nyers
+rekordbol ceg" -- forrasonkent kulonbozik, es kulonboznie is kell.
+
+Amig ket masolat letezett, a javitasok csak az egyikbe kerultek be. Merve
+(2026-09-08): a `maps.py` mar hordozta a fizetes-vedelmet, a `profession.py`
+meg nem -- es aznap a `'diszpecser'` kereses 27 talalatat kifizettuk
+($0.063), kettot mentettunk el belole, a `source_runs` sor pedig sosem
+iródott ki, tehat masnap ujra megvettuk volna ugyanazt.
+
+Innentol egy hely van. Egy uj leadforras a `Forras` dataclasst tolti ki es a
+`futtat()`-ot hivja -- a hat vedelmet ingyen kapja meg.
+
+A HAT LEPES
+
+  1. A mar lefuttatott (kifejezes + telepules) parosok kiszurese
+  2. Keret (`max_results`): felso hatar a TELJES futasra
+  3. Az actor hivasa, es a futas feljegyzese a FIZETES pillanataban
+  4. RAW-FIRST: a nyers rekordok kulon, commitolt tranzakcioban
+  5. --> `Forras.feldolgoz` (az EGYETLEN forras-specifikus resz)
+  6. `apify_runs.imported_at` + `source_runs`, a feldolgozassal AZONOS
+     tranzakcioban
+
+⚠️ HAROM SZABALY, AMI A LEPESEK SORRENDJEBEN VAN KODOLVA
+
+  - A DB-kapcsolat NEM lehet nyitva az Apify-hivas alatt (3. es 4. lepes
+    kozott zar). Lasd a `maps.py` 2026-09-06-i javitasat.
+  - Az `elokeszit` (lassu, kulso munka: domain-feloldas) a TRANZAKCION KIVUL
+    fut. Ha a tranzakcion belul futna, egy visszajatszas ujra kifizetne.
+  - A 6. lepes konyvelese ugyanabban a tranzakcioban van, mint az 5. -- ha a
+    feldolgozas elszall, a "mar lefutott" jelzes se maradjon ott.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable, Sequence
+
+from .. import db, storage
+from ..engines import EngineDef
+from . import apify
+
+
+@dataclass
+class NyersRekord:
+    """Egy kifizetett, mar elmentett scraper-talalat -- ceghez kotes elott."""
+    adat: dict[str, Any]
+    source_id: Any
+    uj_forras: bool
+    # Az `elokeszit` ide teheti a lassu kulso munka eredmenyet (pl. a
+    # feloldott domaint), hogy a tranzakcion belul mar ne kelljen halozat.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Lekerdezes:
+    """Egy megvasarolando Apify-lekerdezes.
+
+    A payload SZANDEKOSAN nincs itt: azt a `Forras.payload` allitja elo,
+    a ciklusban, a MEG HATRALEVO kerettel. Ha elore keszulne, minden
+    lekerdezes a teljes keretet kerne, es az utolso tullone rajta.
+    """
+    term: str
+    location: str
+    # Forras-specifikus kiegeszites, amit a `payload` hivas megkap
+    # (a Mapsnel a `MapsSearch` blokk: sugár, szurok, max_per_search).
+    extra: Any = None
+
+
+@dataclass(frozen=True)
+class Forras:
+    """Egy Apify-alapu leadforras: mit hivunk, es hogyan olvassuk.
+
+    `source_type`  -- a `sources.source_type` erteke. SZANDEKOSAN parameter
+        es nem `engine.key`: a Maps az engine kulcsat irja be
+        (`agency_partner`), a Profession egy fix `profession` erteket. A ket
+        konvencio elter, es a DB-ben mar mindketto benne van -- egysegesiteni
+        migraciot kivanna, nem refaktort.
+
+    `rokon_actorok` -- amiket a dedup UGYANANNAK tekint. A kerdes az, hogy
+        "kerestunk mar erre a kifejezesre ezen a telepulesen?", nem az, hogy
+        "kereste-e mar EZ AZ ACTOR". Ha actorra szurnenk, egy actorvaltas
+        utan minden korabbi lekerdezes ujra lefutna, es ujra kifizetnenk
+        ugyanazokat a cegeket.
+
+    `payload`    -- (lekerdezes, maradek_keret) -> dict. A ciklusban hivjuk,
+        hogy az utolso lekerdezes se kerjen tobbet a maradek keretnel.
+
+    `feldolgoz`  -- (cur, rekord, resz) -> None. CSAK DB-muveletet vegezzen:
+        egy elveszett kapcsolatnal ujrajatsszuk. Halozati hivas ide nem valo.
+
+    `elokeszit`  -- (rekordok) -> None, opcionalis. Itt fut minden lassu,
+        kulso munka (domain-feloldas), a tranzakcion KIVUL.
+    """
+    source_type: str
+    actor: str
+    rokon_actorok: tuple[str, ...]
+    id_mezok: tuple[str, ...]
+    url_prefix: str
+    payload: Callable[[Lekerdezes, int], dict[str, Any]]
+    feldolgoz: Callable[[Any, NyersRekord, dict], None]
+    elokeszit: Callable[[list[NyersRekord]], None] | None = None
+
+
+def mar_lefutott(engine_key: str, rokon_actorok: Sequence[str],
+                 refresh_days: int, *, fizetett_is: bool = True) -> set[tuple[str, str]]:
+    """Mely (kifejezes + telepules) parosokat NE futtassuk ujra.
+
+    KET FORRASBOL all ossze, es mindketto kell:
+
+      `source_runs`  -- a SIKERESEN feldolgozott lekerdezesek. A sor a
+          feldolgozas vegen keletkezik, ugyanabban a tranzakcioban, mint a
+          ceghez kapcsolas.
+      `apify_runs`   -- amiert MAR FIZETTUNK, akkor is, ha a feldolgozas
+          elszallt. Enelkul egy elszallt ingest masnap ujra megvenne
+          ugyanazt a keresest.
+
+    Merve (2026-09-07, az Apify-szamlan): 'online marketing ugynokseg' @
+    Debrecen ot kulon napon kifizetve, Szeged es Pecs HAROMSZOR egy napon --
+    mind nulla uj ceggel. Az adat nem veszett el, csak feldolgozatlan
+    maradt; azt a `potlas` hozza be, ujra megvenni semmit nem oldana meg.
+    """
+    kesz = {
+        (r["term"], r["location"])
+        for r in db.query(
+            """
+            select term, location from source_runs
+             where engine_key = %s and actor = any(%s)
+               and (%s = 0 or run_at > now() - make_interval(days => %s))
+            """,
+            (engine_key, sorted(rokon_actorok), refresh_days, refresh_days))
+    }
+    if not fizetett_is:
+        return kesz
+    kesz |= {
+        (r["term"], r["location"])
+        for r in db.query(
+            """
+            select term, location from apify_runs
+             where engine_key = %s
+               and (%s = 0 or started_at > now() - make_interval(days => %s))
+            """,
+            (engine_key, refresh_days, refresh_days))
+    }
+    return kesz
+
+
+def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes],
+           max_results: int, stats: dict[str, int], *,
+           verbose: bool = True) -> dict[str, int]:
+    """A hat lepes vegrehajtasa. A `lekerdezesek` MAR ki van szurve.
+
+    A `stats`-ot a hivo adja, mert forrasonkent mas kulcsokat szamol (a Maps
+    `kulcs_nelkul`-t, a Profession `domain_nelkul`-t). Ide csak a kozos
+    kulcsok kerulnek: `lekerdezes`, `talalat`, `hatralevo`.
+    """
+    maradek = max_results
+
+    for i, lek in enumerate(lekerdezesek):
+        if maradek <= 0:
+            stats["hatralevo"] = len(lekerdezesek) - i
+            break
+
+        # A `run_actor` nem adja vissza a futas azonositoit -- a visszahivas
+        # viszont megkapja oket, MEG AZ ELOTT, hogy az adat megjonne. Ez a
+        # fizetes pillanata: innentol a talalatokat kifizettuk.
+        futas_nyom: dict[str, str] = {}
+
+        def _feljegyez(run_id: str, dataset_id: str, _lek: Lekerdezes = lek) -> None:
+            futas_nyom["dataset_id"] = dataset_id
+            db.execute(
+                """
+                insert into apify_runs (run_id, dataset_id, actor, engine_key,
+                                        term, location)
+                     values (%s, %s, %s, %s, %s, %s)
+                on conflict (run_id) do nothing
+                """,
+                (run_id, dataset_id, forras.actor, engine.key,
+                 _lek.term, _lek.location))
+
+        # ⚠️ NINCS NYITOTT DB-KAPCSOLAT EZEN A SORON. Lasd a modul fejlecet.
+        items = apify.run_actor(forras.actor, forras.payload(lek, maradek),
+                                verbose=verbose, run_indult=_feljegyez)
+        stats["lekerdezes"] += 1
+        maradek -= len(items)
+
+        # 4. RAW-FIRST: sajat, commitolo tranzakcio. Egy kesobbi upsert-hiba
+        # nem gorgetheti vissza a mar kifizetett talalatokat.
+        rekordok: list[NyersRekord] = []
+
+        def _mentes(cur: Any) -> list[NyersRekord]:
+            ki: list[NyersRekord] = []
+            for nyers in items:
+                raw = dict(nyers)
+                # Az ACTOR es az ENGINE is bekerul: enelkul a `potlas` nem
+                # tudna, melyik mezoterkeppel kell olvasnia a nyers rekordot.
+                raw["_ingest_context"] = {"term": lek.term, "location": lek.location,
+                                          "engine": engine.key, "actor": forras.actor}
+                source_id, uj = storage.save_source(
+                    cur, forras.source_type,
+                    storage.stable_source_url(nyers, forras.url_prefix, forras.id_mezok),
+                    raw, processing_status="discovered")
+                ki.append(NyersRekord(adat=nyers, source_id=source_id, uj_forras=uj))
+            return ki
+
+        rekordok = db.tranzakcio(_mentes)
+
+        # A LASSU KULSO MUNKA HELYE: tranzakcion kivul, hogy egy visszajatszas
+        # ne fizesse ki megegyszer.
+        if forras.elokeszit is not None:
+            forras.elokeszit(rekordok)
+
+        # 5-6. Feldolgozas + konyveles, EGY tranzakcioban, ujrajatszhatoan.
+        #
+        # ⚠️ A SZAMLALOK A TRANZAKCION BELUL KELETKEZNEK, es csak siker utan
+        # kerulnek at a `stats`-ba. Ha kozvetlenul a `stats`-ot noveltuk
+        # volna, egy ujrajatszott tranzakcio MEGEGYSZER megszamolna ugyanazt
+        # a rekordot -- es a riport csendben hazudna.
+        def _feldolgozas(cur: Any) -> dict[str, int]:
+            resz: dict[str, int] = {"talalat": 0}
+            for rekord in rekordok:
+                resz["talalat"] += 1
+                forras.feldolgoz(cur, rekord, resz)
+
+            if futas_nyom.get("dataset_id"):
+                cur.execute(
+                    "update apify_runs set imported_at = now(), items = %s "
+                    " where dataset_id = %s and imported_at is null",
+                    (len(items), futas_nyom["dataset_id"]))
+
+            cur.execute(
+                """
+                insert into source_runs (engine_key, actor, term, location,
+                                         results, new_companies)
+                     values (%s, %s, %s, %s, %s, %s)
+                on conflict (engine_key, actor, term, location) do update
+                        set results = excluded.results,
+                            new_companies = excluded.new_companies,
+                            run_at = now()
+                """,
+                (engine.key, forras.actor, lek.term, lek.location,
+                 len(items), stats.get("uj_ceg", 0) + resz.get("uj_ceg", 0)))
+            return resz
+
+        resz = db.tranzakcio(_feldolgozas)
+        for kulcs, ertek in resz.items():
+            stats[kulcs] = stats.get(kulcs, 0) + ertek
+
+    return stats

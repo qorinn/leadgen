@@ -20,7 +20,7 @@ import pytest
 from leadgen import config, pricing
 from leadgen.engines import MapsSearch
 from leadgen.normalize import normalize_phone
-from leadgen.sources import maps
+from leadgen.sources import gyujtes, maps
 
 # Ugyanaz a hely (RG-STUDIO, Pecs), ahogy a ket actor visszaadta.
 COMPASS_MINTA = {
@@ -163,9 +163,14 @@ class TestMarLefutott:
         kifizetnenk ugyanazokat a cegeket. Pontosan az a hiba, ami ellen a
         `source_runs` tabla keszult (005_source_runs.sql).
         """
+        # A lekerdezes a KOZOS vazban el (`gyujtes.mar_lefutott`), az
+        # actor-halmazt viszont a `maps._mar_lefutott` adja at neki --
+        # mindketto szamit, ezert mindkettot nezzuk.
+        kozos = inspect.getsource(gyujtes.mar_lefutott)
+        assert "actor = any(" in kozos, \
+            "a dedup nem az actorok HALMAZARA szur"
+
         forras = inspect.getsource(maps._mar_lefutott)
-        assert "actor = any(" in forras, \
-            "a dedup nem a Maps-actorok HALMAZARA szur"
         assert "config.MAPS_ACTOR" not in forras and "aktiv_actor" not in forras, \
             "a dedup az aktiv actorra szur -- actorvaltas utan ujrafizetnenk"
 
@@ -185,8 +190,10 @@ class TestNyersRekord:
         rossz mezoterkeppel dolgoznanak fel -- vagyis csendben ures cegnevvel
         es domain nelkul, tehat `unmatched`-kent kiesnenek.
         """
-        forras = inspect.getsource(maps.ingest)
-        assert '"actor": valasztott.actor' in forras
+        # A nyers rekord mentese a kozos vazban tortenik.
+        forras = inspect.getsource(gyujtes.futtat)
+        assert '"actor": forras.actor' in forras
+        assert '"engine": engine.key' in forras
 
     def test_a_potlas_a_rekord_sajat_actorat_hasznalja(self):
         """NEM az epp aktiv actort: a beragadt sor attol szarmazik, ami AKKOR
@@ -209,7 +216,9 @@ def test_az_uj_ceg_statisztika_nem_a_nyers_rekordbol_jon():
     talaltunk. Egy hamis "ma 50 uj ceg" szam pont azt a jelzest rontja el,
     amibol a riasztas es a napi riport dolgozik.
     """
-    forras = inspect.getsource(maps.ingest)
+    # A ceghez kapcsolas kikerult az `ingest`-bol a visszahivasba, amit a
+    # kozos vaz hiv -- a szamlalas viszont valtozatlanul a CEGBOL jon.
+    forras = inspect.getsource(maps._ceghez_kapcsol)
     assert "company_id, uj_ceg = _upsert_company" in forras
     assert "if uj_ceg:" in forras
     assert "uj_forras" not in forras, \
