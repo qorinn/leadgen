@@ -164,7 +164,7 @@ Szoftverfejlesztő vagyok, és gyakran ügynökségek mögött dolgozom alválla
 
 {_personalization(lead, "Körülnéztem nálatok, és úgy látom a hirdetéskezelés meg a stratégia a fő erősségetek, de a fejlesztést nem találtam a szolgáltatások közt.")}
 
-Ezért csak rá szeretnék kérdezni, hogy van-e olyan fejlesztő partneretek, akit be tudtok vonni, ha egy ügyfélnek szoftverre is szüksége van, mint például weboldal vagy alkalmazás?
+Ezért csak rá szeretnék kérdezni, hogy van-e olyan fejlesztő partneretek, akit be tudtok vonni, ha egy ügyfélnek szoftverre is szüksége van, mint például weboldal, alkalmazás vagy automatizált rendszerek?
 
 {_unsubscribe()}
 
