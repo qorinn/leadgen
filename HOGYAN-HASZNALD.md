@@ -950,12 +950,23 @@ Az `install` **nem indít el semmit azonnal** — az első futás másnap reggel
 
 Ha a géped 7:30-kor alszik, a futás **nem marad el**: felébredés után bepótolja.
 
-**A lánc ébren tartja a gépet, amíg fut.** Enélkül a Mac akkumulátoron
-percekkel a lánc indulása után elaludt, és a futás órákra darabokban
-folytatódott — közben minden hálózati kapcsolat elszakadt. Ez most meg van
-oldva (`caffeinate`), és **nem érinti a képernyőt**: az ugyanúgy elsötétül, mint
-eddig, és a fedél lecsukása továbbra is elaltatja a gépet. Ha reggel 7:30-kor
-csukva a laptop, a lánc a felnyitás után indul el.
+**⚡ Hagyd a gépet töltőn éjszakára.** Ez a legfontosabb egy mondatban.
+
+A lánc megpróbálja ébren tartani a gépet (`caffeinate`), és **nem érinti a
+képernyőt**: az ugyanúgy elsötétül, mint eddig. De **akkumulátoron ez nem
+elég.** Mérve 2026-09-08-án: a lánc 7:30-kor elindult, a Mac 7:31-kor
+visszaaludt, 7:48-kor felébredt, és így ment tovább — a néhány perces munka
+**1 óra 42 percig** tartott, és közben minden hálózati kapcsolat elszakadt.
+
+Ez nem hiba a beállításban. Akkumulátoron a macOS néhány percenként rövid
+karbantartó ablakot ad, majd visszaküldi aludni a gépet — ezt a `caffeinate`
+nem tudja megakadályozni.
+
+**Töltőn, felnyitott fedéllel a lánc végig ébren fut.** Ha mégis elaludna, a
+rendszer 2026-09-08 óta túléli: minden adatbázis-műveletet újrapróbál
+ébredés után. Lassabb lesz, de nem veszít adatot.
+
+Ha reggel 7:30-kor csukva a laptop, a lánc a felnyitás után indul el.
 
 **Ugyanez böngészőből.** A `./leadgen.sh ui` **Beállítások → Ütemezés** füle
 mutatja, telepítve és betöltve van-e a lánc, mikor indul, és a

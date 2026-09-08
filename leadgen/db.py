@@ -14,7 +14,8 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import re
-from typing import Any, Iterator
+import time
+from typing import Any, Callable, Iterator
 
 import psycopg
 from psycopg.rows import dict_row
@@ -39,31 +40,155 @@ TABLES = (
 )
 
 
+# ─── Elveszett kapcsolat ───────────────────────────────────────────────────
+#
+# MIERT KELL: a napi lanc egy laptopon fut, es a gep ELALSZIK KOZBEN. Merve
+# (2026-09-08): a lanc 07:30-kor indult, a Mac 07:31-kor visszaaludt, es
+# 07:48-kor ebredt fel -- 17 perc egyetlen lepes kozepen. Alvaskor MINDEN
+# nyitott TCP-kapcsolat meghal, tehat ebredes utan az elso DB-muvelet
+# `psycopg.OperationalError`-ral elszall:
+#
+#     server closed the connection unexpectedly
+#     consuming input failed
+#     the connection is lost
+#
+# Harom kulonbozo uzenet, EGY kozos ok. Ez nem Supabase-timeout: a szerveren
+# az `idle_session_timeout` es az `idle_in_transaction_session_timeout` is 0,
+# tehat a Postgres SOHA nem zarja le a tetlen kapcsolatot. Nincs mit atallitani
+# a Supabase adminban -- a javitas ide tartozik.
+#
+# ⚠️ AMIT SOHA NEM PROBALUNK UJRA: a `commit()`. Ha az szall el, NEM tudjuk,
+# hogy a szerver vegrehajtotta-e -- egy ujrajatszas ilyenkor duplan irna be
+# ugyanazt. Minden mas eset biztonsagos, mert commit elott meg semmi nem
+# tortent meg: a felbeszakadt tranzakcio magatol elveszik.
+_UJRAPROBA = 3
+
+# A kesleltetes 0 / 2 / 4 masodperc. A harmadik probanal a gep mar ~6
+# masodperce ebren van; ha addig sem all helyre a halozat, a hiba valodi,
+# es jobb hangosan elszallni, mint percekig probalkozni egy lanc kozepen.
+_VARAKOZAS_MP = 2
+
+# Egy kapcsolodasi kiserlet felso hatara. Enelkul egy alvo halozaton a
+# `psycopg.connect` a rendszer TCP-idozitesere var -- macOS-en ez percekben
+# merheto, es pont ugy nez ki, mint egy beragadt lanc.
+_CONNECT_TIMEOUT = 10
+
+
+def _uj_kapcsolat() -> psycopg.Connection:
+    return psycopg.connect(config.require_database_url(), row_factory=dict_row,
+                           connect_timeout=_CONNECT_TIMEOUT)
+
+
+def _kapcsolodas_ujraprobalva() -> psycopg.Connection:
+    """Kapcsolodas, atmeneti halozati hiba eseten ujraprobalva."""
+    utolso: Exception | None = None
+    for proba in range(_UJRAPROBA):
+        if proba:
+            time.sleep(_VARAKOZAS_MP * proba)
+        try:
+            return _uj_kapcsolat()
+        except psycopg.OperationalError as exc:
+            utolso = exc
+    raise utolso  # type: ignore[misc]
+
+
+def _csendes_rollback(conn: psycopg.Connection) -> None:
+    """Rollback, ami NEM nyomja el az eredeti hibat.
+
+    ELES ESET (2026-09-08): a `cur.execute` elszallt azzal, hogy "server
+    closed the connection unexpectedly" -- majd a hibakezelo `conn.rollback()`
+    hivasa MAGA is elszallt ("the connection is lost"), es a naplo vegen az
+    utobbi allt. A valodi ok igy egy masodlagos hiba moge kerult.
+
+    Egy halott kapcsolaton nincs mit visszagorgetni: a szerver a felbeszakadt
+    tranzakciot maga dobja el. A rollback hibaja tehat kovetkezmeny, nem ok.
+    """
+    try:
+        conn.rollback()
+    except Exception:
+        pass
+
+
 @contextlib.contextmanager
 def connect() -> Iterator[psycopg.Connection]:
-    """Egy tranzakcios kapcsolat. Kilepeskor commit, kivetelnel rollback."""
-    conn = psycopg.connect(config.require_database_url(), row_factory=dict_row)
+    """Egy tranzakcios kapcsolat. Kilepeskor commit, kivetelnel rollback.
+
+    A KAPCSOLODAS ujraprobalt; a BLOKK TARTALMA nem az -- azt a hivo kodja
+    adja, ide nem lehet visszajatszani. Ha egy blokkot teljes egeszeben
+    ujra kell probalni, hasznald a `tranzakcio()`-t.
+    """
+    conn = _kapcsolodas_ujraprobalva()
     try:
         yield conn
         conn.commit()
     except Exception:
-        conn.rollback()
+        _csendes_rollback(conn)
         raise
     finally:
-        conn.close()
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def tranzakcio(muvelet: Callable[[psycopg.Cursor], Any]) -> Any:
+    """Egy tranzakcio, elveszett kapcsolat eseten ELOLROL ujrajatszva.
+
+    A `connect()` context managerrel szemben ez a fuggveny a MUVELETET is
+    ismeri, tehat meg tudja ismetelni. Ezert kell fuggvenykent atadni:
+
+        db.tranzakcio(lambda cur: cur.execute("insert into ...", ertekek))
+
+    A visszajatszas azert biztonsagos, mert a megszakadt tranzakcio SOHA nem
+    commitolt -- a szerver eldobta, mintha meg sem tortent volna. A `muvelet`
+    viszont ne legyen mellekhatasos a DB-n kivul (ne kuldjon levelet, ne
+    hivjon Apifyt), mert azt a visszajatszas megismetelne.
+    """
+    utolso: Exception | None = None
+    for proba in range(_UJRAPROBA):
+        if proba:
+            time.sleep(_VARAKOZAS_MP * proba)
+        try:
+            conn = _uj_kapcsolat()
+        except psycopg.OperationalError as exc:
+            utolso = exc
+            continue
+        try:
+            try:
+                with conn.cursor() as cur:
+                    eredmeny = muvelet(cur)
+            except psycopg.OperationalError as exc:
+                # Commit ELOTT vagyunk: semmi nem tortent meg, ujra lehet.
+                utolso = exc
+                _csendes_rollback(conn)
+                continue
+            except Exception:
+                _csendes_rollback(conn)
+                raise
+            # A COMMIT KULON AG, es NEM ujraprobalt -- lasd a fenti figyelmeztetest.
+            conn.commit()
+            return eredmeny
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    raise utolso  # type: ignore[misc]
 
 
 def query(sql: str, params: tuple | dict | None = None) -> list[dict[str, Any]]:
     """Egyszeru lekerdezes. Kis eredmenyhalmazokra valo (batch = 50 sor)."""
-    with connect() as conn, conn.cursor() as cur:
+    def _muvelet(cur: psycopg.Cursor) -> list[dict[str, Any]]:
         cur.execute(sql, params)
         return cur.fetchall() if cur.description else []
+    return tranzakcio(_muvelet)
 
 
 def execute(sql: str, params: tuple | dict | None = None) -> int:
-    with connect() as conn, conn.cursor() as cur:
+    def _muvelet(cur: psycopg.Cursor) -> int:
         cur.execute(sql, params)
         return cur.rowcount
+    return tranzakcio(_muvelet)
 
 
 def _checksum(text: str) -> str:

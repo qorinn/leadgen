@@ -464,6 +464,31 @@ környezettel indít** — a `PATH`-ban nincs benne a Homebrew, ahol a venv
 Pythonja van. Mindhárom hibát csak éles launchd-futás mutatta meg, kézi
 futtatás soha.
 
+**A `caffeinate -i` akkumulátoron NEM tartja ébren a gépet — és emiatt
+kilenc napig három különböző hibaüzenetet kergettünk.** A `pmset -g log`
+mutatta meg (2026-09-08): a lánc 07:30:10-kor egy DarkWake ablakban indult,
+a Mac 07:31-kor visszaaludt, 07:48:08-kor ébredt — és így tovább, 09:12-ig.
+A napló szerint `Sleep Service Back to Sleep`, `cap time=180 secs`: a Power
+Nap karbantartó ablaka **fix ideig tart, majd visszaküldi aludni a gépet**,
+és ezt a `-i` (csak a *tétlenségi* alvás tiltása) nem előzi meg. Egy
+ütemezett `pmset repeat wake` sem elég: az felébreszti, de nem tartja ébren.
+
+Amit ez elrejtett: a `server closed the connection unexpectedly`, a
+`consuming input failed` és a `the connection is lost` **ugyanaz az egy ok** —
+alváskor minden nyitott TCP-kapcsolat meghal. **Ez NEM Supabase-timeout**:
+az éles szerveren `idle_session_timeout = 0` és
+`idle_in_transaction_session_timeout = 0`, tehát a Postgres soha nem zárja le
+a tétlen kapcsolatot. Nincs mit átállítani a Supabase adminban — ezért van a
+`db.py`-ban újrapróbálás. Egy jövőbeli „állítsuk át a timeoutot" ötlet
+ugyanezen a falon fog megállni.
+
+**A visszajátszás határa a `commit`.** A `db.tranzakcio()` egy elveszett
+kapcsolatnál elölről futtatja a műveletet — ez azért biztonságos, mert a
+megszakadt tranzakció sosem commitolt, a szerver eldobta. Ha viszont maga a
+`commit` száll el, **nem tudjuk, végrehajtotta-e a szerver**, ezért azt soha
+nem próbáljuk újra: egy újrajátszás duplán írna be ugyanazt a céget vagy
+`source_runs` sort. Tesztsor őrzi mindkét irányt.
+
 **A riasztás akkor ér valamit, ha ritka.** A feltételek napokig fennállnak
 („3 napja nincs `ready` lead"), tehát fékezés nélkül ugyanaz a mondat menne ki
 minden reggel — három nap múlva a felhasználó szűrőt tenne rá, és onnantól a
