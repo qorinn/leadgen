@@ -44,12 +44,12 @@ import config
 # A megszolitas VEGERE felkialtojel kerul, tehat a nevrol le kell vagni a sajat
 # zaro irasjelet -- kulonben ".!" lesz belole:
 #
-#     "Illés Holding Zrt."  ->  "Tisztelt Illés Holding Zrt.!"    ROSSZ
-#                           ->  "Tisztelt Illés Holding Zrt!"     jo
+#     "Illes Holding Zrt."  ->  "Tisztelt Illes Holding Zrt.!"    ROSSZ
+#                           ->  "Tisztelt Illes Holding Zrt!"     jo
 #
 # ⚠️ CSAK A VEGEROL VAGUNK, es csak irasjelet. A nev BELSEJEBEN allo pont a
 # nev resze ("Kft. Bt." tipusu osszetett nevek, "e.on", "H.M. Kft"), es a
-# levágása elrontana a nevet.
+# levagasa elrontana a nevet.
 _ZARO_IRASJEL = ".,;:!?-–—·•"
 
 
@@ -395,6 +395,19 @@ Ha van, hagyják nyugodtan figyelmen kívül ezt a levelet. Ha nincs, szívesen 
 # HANGNEM: magazo. Nem partnert keresunk (mint az ugynoksegi kampanyban),
 # hanem egy cegvezetot szolitunk meg, akinek problemaja van.
 #
+# ⚠️ A TARGYAK SZANDEKOSAN SEMLEGESEK ES HIVATALOSAK (felhasznaloi dontes,
+# 2026-09-09). Fonevi szerkezet, ige es kerdojel nelkul -- ugy neznek ki, mint
+# egy iratcim, nem mint egy marketing-hook:
+#
+#     cold          Munkafolyamatok szoftveres tamogatasa
+#     follow_up_1   Ismetlodo adminisztrativ feladatok
+#     follow_up_2   Manualis folyamatok automatizalasa
+#
+# NE "javitsd" oket kerdesre vagy toredek-mondatra ("Ami most Excelben van").
+# B2B-ben a hivatalos regiszter a cel, nem a kivancsisagkeltes. A harom targy
+# egymastol is kulonbozik: ugyanaz a cimzett kapja mindharmat, nehany nap
+# kulonbseggel.
+#
 # NE HIVATKOZZ AZ ALLASHIRDETESRE NYERSEN. A "lattam, hogy hirdettek egy
 # allast" mondat megfigyelt-erzest kelt. A personalization mondat a
 # FELADATOKROL szol, nem arrol, hogy figyeljuk oket.
@@ -417,7 +430,7 @@ Nagyjából mennyi idő megy el naponta ezekre a feladatokra?
 {_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Mennyi időt visz el az adminisztráció?", "body": body,
+    return {"subject": "Munkafolyamatok szoftveres támogatása", "body": body,
             "template": "cold"}
 
 
@@ -446,7 +459,7 @@ Van Önöknél olyan visszatérő feladat, amire úgy érzi, hogy feleslegesen s
 {_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Ami most Excelben van", "body": body,
+    return {"subject": "Ismétlődő adminisztratív feladatok", "body": body,
             "template": "follow_up_1"}
 
 
@@ -461,7 +474,7 @@ Akár egy egészen apró dologra is gondolok, ami nap mint nap feleslegesen visz
 {_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Egyetlen folyamat", "body": body,
+    return {"subject": "Manuális folyamatok automatizálása", "body": body,
             "template": "follow_up_2"}
 
 
@@ -568,13 +581,13 @@ Ha nincs, akkor jól működik, ami van — ez is egy válasz.
 # EBBOL HAROM SZABALY KOVETKEZIK A SZOVEGRE:
 #
 #   1. SOHA NE ALLITSD, HOGY NALUK EZ A PROBLEMA VAN. Tilos: "Onoknel
-#      biztosan kezzel megy a diszpecselés." Ez tipp, tenykent eladva -- es
+#      biztosan kezzel megy a diszpecseles." Ez tipp, tenykent eladva -- es
 #      ha nem talal, a hatas nem semleges, hanem NEGATIV: a cimzett azonnal
 #      latja, hogy gepi.
 #
 #   2. A SZAKMAI MEGFIGYELES ALTALANOSKENT MONDHATO KI. Ez igaz allitas, es
 #      megis relevans: "Sok hasonlo profilu cegnel latom, hogy..." A cimzett
-#      maga dönti el, hogy ra igaz-e.
+#      maga donti el, hogy ra igaz-e.
 #
 #   3. A SZEMELYES RESZ CSAK A SAJAT WEBOLDALUKBOL JOHET. Ezt a
 #      `personalization` mezo hozza majd (AI + evidence grounding, mint a
