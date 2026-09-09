@@ -276,6 +276,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/schedule/lanc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lanc Allapot
+         * @description A napi lanc ELO allapota, lepesenkent -- a folyamatabrahoz.
+         *
+         *     Olcso: egy naplo-olvasas es egy `pgrep`. A felulet masodpercenkent
+         *     kerdezheti, amig fut a lanc.
+         */
+        get: operations["lanc_allapot_api_schedule_lanc_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schedule/install": {
         parameters: {
             query?: never;
@@ -1272,6 +1295,55 @@ export interface components {
             action: string;
         };
         /**
+         * LancAllapotResponse
+         * @description A napi lanc elo allapota (F12).
+         *
+         *     ⚠️ A `lepesek` lista a `schedule.lepesek()`-bol jon, NEM bedrotozva --
+         *     egy jovobeli uj lanc-lepes automatikusan megjelenik a feluleten is.
+         */
+        LancAllapotResponse: {
+            /** Fut */
+            fut: boolean;
+            /** Kezdet */
+            kezdet: string | null;
+            /** Utoljara Irva */
+            utoljara_irva: string | null;
+            /** Eltelt Mp */
+            eltelt_mp: number | null;
+            /** Befejezodott */
+            befejezodott: boolean;
+            /** Megallt */
+            megallt: boolean;
+            /** Naplo Utvonal */
+            naplo_utvonal: string;
+            /** Lepesek */
+            lepesek: components["schemas"]["LancLepes"][];
+        };
+        /**
+         * LancLepes
+         * @description A napi lanc egy lepese, a MAI futas allapotaval.
+         *
+         *     `allapot`: ok | hibas | fut | var | kimaradt | nem_futott | megszakadt
+         */
+        LancLepes: {
+            /** Sorszam */
+            sorszam: number;
+            /** Nev */
+            nev: string;
+            /** Magyarazat */
+            magyarazat: string;
+            /** Parancs */
+            parancs: string;
+            /** Kotelezo */
+            kotelezo: boolean;
+            /** Allapot */
+            allapot: string;
+            /** Hiba */
+            hiba: string | null;
+            /** Kimenet */
+            kimenet: string[];
+        };
+        /**
          * LancLepesHiba
          * @description A napi lanc egy hibara futott lepese.
          *
@@ -2145,6 +2217,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduleStatusResponse"];
+                };
+            };
+        };
+    };
+    lanc_allapot_api_schedule_lanc_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LancAllapotResponse"];
                 };
             };
         };

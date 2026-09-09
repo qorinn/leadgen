@@ -55,6 +55,9 @@ mutatja, hogy fogy a sor:
 | `ingest lookalike --dry` | megmutatja, mit keresne — nem költ |
 | `lookalike seeds` | keresőkifejezések készítése a mai fájdalmakból (AI, olcsó) |
 | `lookalike list` | mi áll készen, és melyik fájdalomból |
+> A **Napi lánc** oldal (`./leadgen.sh ui` → bal menü) élőben mutatja, hol
+> tart a lánc, és melyik lépés futott hibára. A lépéslista magától bővül.
+
 | `fix-names` | **ingyenes** — a Google találat címéből származó cégnevek javítása a már letöltött oldalból |
 | `fix-names --dry` | megmutatja, mit írna át |
 | `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan Maps-találatok pótlása |

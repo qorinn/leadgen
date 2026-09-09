@@ -334,3 +334,70 @@ def test_egyetlen_valasz_sem_tartalmaz_titkot():
         szoveg = valasz.text
         for titok in titkok:
             assert titok not in szoveg, f"{path}: titkos ertek szivargott a valaszba"
+
+
+# ─── A napi lanc elo folyamatabraja (2026-09-09) ───────────────────────────
+
+
+class TestLancAllapot:
+    """A `/api/schedule/lanc` a folyamatabra egyetlen adatforrasa."""
+
+    def test_a_lepeslista_a_lepesek_fuggvenybol_jon(self):
+        """⚠️ EZ A TESZT AZT ORZI, HOGY AZ UJ LEPESEK MAGUKTOL MEGJELENNEK.
+
+        A felhasznalo kifejezett kerese: "a kesobbi uj elemek is
+        automatikusan legyenek majd hozzaepitve". Ha a vegpont egy sajat
+        listat epitene (pl. a naplobol olvasva a lepesneveket), egy uj
+        lanc-lepes CSAK azutan latszana, hogy egyszer mar lefutott -- addig
+        hianyozna a folyamatabrarol, es senki nem tudna, miert.
+        """
+        from leadgen import schedule
+
+        adat = schedule.lanc_allapot_adat()
+        kanonikus = [l.nev for l in schedule.lepesek()]
+        latott = [l["nev"] for l in adat["lepesek"]]
+        assert latott[:len(kanonikus)] == kanonikus, (
+            "a folyamatabra lepeslistaja nem a schedule.lepesek()-bol jon -- "
+            "egy uj lanc-lepes nem jelenne meg magatol")
+
+    def test_minden_lepesnek_van_allapota(self):
+        from leadgen import schedule
+
+        ervenyes = {"ok", "hibas", "fut", "var", "kimaradt", "nem_futott",
+                    "megszakadt"}
+        for l in schedule.lanc_allapot_adat()["lepesek"]:
+            assert l["allapot"] in ervenyes, f"ismeretlen allapot: {l}"
+
+    def test_a_frontend_nem_drotozza_be_a_lepesneveket(self):
+        """A lanc-lepesek nevei UZLETI lista -- a frontend nem tarthatja.
+
+        Ugyanaz a szabaly, mint a statuszoknal es a kampanyoknal: ha egy
+        lepesnev bekerulne a TS-be, egy atnevezes utan a felulet csendben
+        rossz nevet mutatna.
+        """
+        from pathlib import Path
+
+        from leadgen import schedule
+
+        gyoker = Path(__file__).resolve().parent.parent / "webui" / "app"
+        forrasok = [p for p in gyoker.rglob("*.ts*")
+                    if "node_modules" not in p.parts and ".next" not in p.parts]
+        szoveg = "\n".join(p.read_text(encoding="utf-8", errors="replace")
+                           for p in forrasok)
+        for lepes in schedule.lepesek():
+            assert f'"{lepes.nev}"' not in szoveg, (
+                f"a(z) {lepes.nev!r} lanc-lepes neve be van drotozva a "
+                "frontendbe -- a /api/schedule/lanc adja")
+
+    def test_a_futas_eszlelese_nem_idoalapu(self):
+        """⚠️ Egy lassu lepes (`resolve-domains`, `score`) percekig nem ir a
+        naploba. Egy "regen frissult a naplo -> megszakadt" heurisztika
+        ilyenkor HALOTTNAK jelentene egy tokeletesen elo lancot, es a
+        felhasznalo feleslegesen inditana ujra."""
+        import inspect
+
+        from leadgen import schedule
+
+        forras = inspect.getsource(schedule._lanc_fut_e)
+        assert "pgrep" in forras
+        assert "mtime" not in forras and "st_mtime" not in forras

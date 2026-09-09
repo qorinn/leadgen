@@ -11,7 +11,8 @@ from fastapi import APIRouter
 
 from leadgen import schedule
 
-from ..schemas import ScheduleActionResponse, ScheduleStatusResponse
+from ..schemas import (LancAllapotResponse, ScheduleActionResponse,
+                       ScheduleStatusResponse)
 
 router = APIRouter()
 
@@ -19,6 +20,16 @@ router = APIRouter()
 @router.get("/api/schedule/status", response_model=ScheduleStatusResponse)
 def schedule_status() -> dict:
     return schedule.allapot_adat()
+
+
+@router.get("/api/schedule/lanc", response_model=LancAllapotResponse)
+def lanc_allapot() -> dict:
+    """A napi lanc ELO allapota, lepesenkent -- a folyamatabrahoz.
+
+    Olcso: egy naplo-olvasas es egy `pgrep`. A felulet masodpercenkent
+    kerdezheti, amig fut a lanc.
+    """
+    return schedule.lanc_allapot_adat()
 
 
 @router.post("/api/schedule/install", response_model=ScheduleActionResponse)

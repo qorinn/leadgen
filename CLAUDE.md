@@ -724,6 +724,19 @@ nézet: [HOGYAN-HASZNALD.md](HOGYAN-HASZNALD.md) „17. folyamat — A felület"
 | Frontend | `webui/app/` — Next.js + shadcn/ui + Bklit UI (chartok), TypeScript |
 | Kontraktus | `GET /api/meta` — innen tudja a felület, mi a jóváhagyott kampány, mi a suppression-ok, mi a státusz-sorrend |
 
+**A napi lánc élő folyamatábrája (`/lanc`) a `schedule.lepesek()`-ből épül,
+nem a naplóból.** Ez a különbség load-bearing: ha a végpont a naplóból
+olvasná ki a lépésneveket, egy **új lánc-lépés csak azután jelenne meg**, hogy
+egyszer már lefutott — addig hiányozna az ábráról, és senki nem tudná, miért.
+A napló csak az *állapotot* adja hozzá. Ami a naplóban szerepel, de a mai
+listában már nincs (átnevezett lépés), a lista végére kerül, hogy egy régi
+futás se tűnjön el. Tesztsor őrzi mindkét irányt.
+
+**A „fut-e a lánc" kérdést `pgrep` dönti el, nem a napló frissessége.** Egy
+lassú lépés (`resolve-domains`, `score`) percekig nem ír semmit — egy időalapú
+heurisztika ilyenkor „megszakadt"-nak jelentene egy tökéletesen élő láncot, és
+a felhasználó feleslegesen indítaná újra.
+
 **A legfontosabb szabály: az üzleti logika soha nem másolódik TypeScriptbe.**
 Egy `tests/test_webui_contract.py` teszt (`test_a_frontend_nem_drotoz_be_uzleti_listat`)
 ezt automatikusan ellenőrzi is — string-literálként keresi a frontend

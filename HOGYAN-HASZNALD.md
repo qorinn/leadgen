@@ -988,9 +988,18 @@ Ez nem hiba a beállításban. Akkumulátoron a macOS néhány percenként rövi
 karbantartó ablakot ad, majd visszaküldi aludni a gépet — ezt a `caffeinate`
 nem tudja megakadályozni.
 
-**Töltőn, felnyitott fedéllel a lánc végig ébren fut.** Ha mégis elaludna, a
-rendszer 2026-09-08 óta túléli: minden adatbázis-műveletet újrapróbál
-ébredés után. Lassabb lesz, de nem veszít adatot.
+**A töltő önmagában nem elég — a fedélnek is nyitva kell lennie.** Mérve
+2026-09-09-én: a gép **hálózaton volt, 100%-on**, és mégis kétszer
+visszaaludt a lánc közben (07:58 és 08:15). Csukott fedéllel a macOS akkor is
+alszik, ha tölt.
+
+**De ez már nem okoz hibát.** A 2026-09-08-i javítás óta a rendszer túléli az
+alvást: minden adatbázis-műveletet újrapróbál ébredés után. Ugyanezen a
+futáson **nulla kapcsolati hiba** volt — csak lassabb lett (54 perc, amiből
+~34 perc alvás).
+
+Ha siet, nyisd fel a fedelet 7:30-ra. Ha nem sietsz, hagyd — a lánc
+befejeződik magától.
 
 Ha reggel 7:30-kor csukva a laptop, a lánc a felnyitás után indul el.
 
@@ -1149,6 +1158,32 @@ CLI-hez képest.
 Ha az API nem érhető el (pl. nem fut a `./leadgen.sh ui`, vagy közben
 leállt), minden oldal egy „Nem érhető el az API" üzenetet és egy **Újra**
 gombot mutat — nem fagy be és nem üres képernyőt ad.
+
+---
+
+## 19. folyamat — „Hol tart most a lánc?"  *(élő folyamatábra)*
+
+**Mikor:** amikor tudni akarod, mi történik éppen, vagy hogy miért nem
+futott le valami.
+
+A felületen (`./leadgen.sh ui`) a bal oldali menüben: **Napi lánc**.
+
+Amit mutat:
+
+- **hol tart most** — melyik lépés fut éppen, forgó ikonnal
+- **mi ment jól, mi bukott el** — lépésenként, színnel
+- **mennyi ideig tartott** — és mikor indult
+- **a hiba részletei** — a hibás lépésnél a napló nyílik ki magától
+
+Amíg a lánc fut, az oldal **magától frissül** (3 másodpercenként). Ha nem
+fut, ritkábban.
+
+**Új lépések maguktól megjelennek.** A lista nem kézzel van beírva a
+felületbe, hanem abból jön, ami ténylegesen a láncban van. Ha később új
+lépés kerül be, az másnap már ott lesz az ábrán is — nem kell szólni senkinek.
+
+**Ha egy lépés hibára futott:** a lépésnél ott a parancs, amivel kézzel
+újraindítható, és a „Futtatás" oldalon gombbal is megy.
 
 ---
 

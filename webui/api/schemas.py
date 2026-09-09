@@ -405,6 +405,37 @@ class ScheduleStatusResponse(BaseModel):
     log_last_lines: list[str]
 
 
+class LancLepes(BaseModel):
+    """A napi lanc egy lepese, a MAI futas allapotaval.
+
+    `allapot`: ok | hibas | fut | var | kimaradt | nem_futott | megszakadt
+    """
+    sorszam: int
+    nev: str
+    magyarazat: str
+    parancs: str
+    kotelezo: bool
+    allapot: str
+    hiba: str | None
+    kimenet: list[str]
+
+
+class LancAllapotResponse(BaseModel):
+    """A napi lanc elo allapota (F12).
+
+    ⚠️ A `lepesek` lista a `schedule.lepesek()`-bol jon, NEM bedrotozva --
+    egy jovobeli uj lanc-lepes automatikusan megjelenik a feluleten is.
+    """
+    fut: bool
+    kezdet: str | None
+    utoljara_irva: str | None
+    eltelt_mp: int | None
+    befejezodott: bool
+    megallt: bool
+    naplo_utvonal: str
+    lepesek: list[LancLepes]
+
+
 class ScheduleActionResponse(BaseModel):
     """A telepites/eltavolitas eredmenye (F10). A `hiba` csak telepitesnel
     toltodik ki; a `volt_telepitve` csak eltavolitasnal (a ket muvelet

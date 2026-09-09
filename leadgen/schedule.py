@@ -53,6 +53,7 @@ from __future__ import annotations
 import datetime
 import os
 import plistlib
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -596,6 +597,174 @@ def eltavolit() -> int:
     print(f"Eltavolitva: {PLIST_PATH}")
     print("A napi lanc tovabbra is futtathato kezzel: ./leadgen.sh daily")
     return 0
+
+
+# ─── A LANC ELO ALLAPOTA (lepesenkent) ─────────────────────────────────────
+#
+# MIERT A NAPLOBOL, ES NEM A `step_health` TABLABOL: a `step_health` azt
+# tartja nyilvan, hogy egy lepes HANY NAPJA bukik egymas utan -- az a
+# riasztashoz kell. Itt viszont az EPPEN FUTO nap erdekel: hol tart most a
+# lanc, melyik lepes megy, melyik bukott el MA. Ez csak a naploban van meg.
+#
+# ⚠️ A LEPESLISTA A `lepesek()`-BOL JON, NEM A NAPLOBOL. Igy egy jovobeli uj
+# lepes automatikusan megjelenik a feluleten is -- nem kell sehol felvenni.
+# A naplo csak az ALLAPOTOT adja hozza. Ami a naploban szerepel, de a mai
+# listaban mar nincs (atnevezett vagy torolt lepes), a lista vegere kerul,
+# hogy egy regi futas se tunjon el.
+
+_LANC_FEJLEC = re.compile(r"^NAPI LANC -- (\S+)")
+_LEPES_FEJLEC = re.compile(r"^\[(\d+)/(\d+)\] (\S+) -- (.*)$")
+_HIBA_SOR = re.compile(r"^!! A\(z\) `(\S+)` lepes hibara futott \(exit (-?\d+)\)")
+
+
+def _lanc_fut_e() -> bool:
+    """Fut-e eppen egy `daily` folyamat.
+
+    ⚠️ NEM A NAPLO FRISSESSEGEBOL kovetkeztetunk. Egy lassu lepes
+    (`resolve-domains`, `score`) percekig nem ir semmit -- egy idoalapu
+    heurisztika ilyenkor "megszakadt"-nak jelentene egy tokeletesen elo
+    lancot.
+    """
+    try:
+        proc = subprocess.run(["pgrep", "-f", "leadgen.cli daily"],
+                              capture_output=True, text=True, timeout=5)
+        return proc.returncode == 0 and bool(proc.stdout.strip())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _utolso_futas_sorai(sorok: list[str]) -> list[str]:
+    """A naplo utolso lanc-futasanak sorai."""
+    kezdet = None
+    for i in range(len(sorok) - 1, -1, -1):
+        if _LANC_FEJLEC.match(sorok[i]):
+            kezdet = i
+            break
+    return sorok[kezdet:] if kezdet is not None else []
+
+
+def lanc_allapot_adat(kimenet_sorok: int = 12) -> dict:
+    """A legutobbi (vagy eppen futo) lanc allapota, LEPESENKENT.
+
+    A felulet ebbol rajzolja az elo folyamatabrat. Ugyanaz a szetvalasztas,
+    mint mindenhol: ez adja az adatot, a megjelenites mashol dol el.
+    """
+    fut = _lanc_fut_e()
+    alap = {
+        "fut": fut, "kezdet": None, "utoljara_irva": None, "eltelt_mp": None,
+        "befejezodott": False, "megallt": False,
+        "lepesek": [], "naplo_utvonal": str(LOG_PATH),
+    }
+    if not LOG_PATH.exists():
+        alap["lepesek"] = _ures_lepeslista()
+        return alap
+
+    sorok = LOG_PATH.read_text(encoding="utf-8", errors="replace").splitlines()
+    futas = _utolso_futas_sorai(sorok)
+    if not futas:
+        alap["lepesek"] = _ures_lepeslista()
+        return alap
+
+    fejlec = _LANC_FEJLEC.match(futas[0])
+    alap["kezdet"] = fejlec.group(1) if fejlec else None
+    alap["utoljara_irva"] = datetime.datetime.fromtimestamp(
+        LOG_PATH.stat().st_mtime).isoformat(timespec="seconds")
+
+    # ── a naplo feldolgozasa ──────────────────────────────────────────────
+    naplobeli: dict[str, dict] = {}
+    sorrend: list[str] = []
+    aktualis: str | None = None
+    befejezodott = False
+    megallt = False
+
+    for sor in futas:
+        m = _LEPES_FEJLEC.match(sor)
+        if m:
+            aktualis = m.group(3)
+            if aktualis not in naplobeli:
+                sorrend.append(aktualis)
+                naplobeli[aktualis] = {"allapot": "ok", "hiba": None,
+                                       "kimenet": []}
+            continue
+        h = _HIBA_SOR.match(sor)
+        if h:
+            nev = h.group(1)
+            if nev in naplobeli:
+                naplobeli[nev]["allapot"] = "hibas"
+                naplobeli[nev]["hiba"] = f"exit {h.group(2)}"
+            continue
+        if sor.startswith("OSSZEFOGLALO"):
+            befejezodott = True
+            aktualis = None
+            continue
+        if "a lanc hatralevo resze KIMARAD" in sor:
+            megallt = True
+        if aktualis and sor.strip() and not sor.startswith("="):
+            naplobeli[aktualis]["kimenet"].append(sor.rstrip())
+
+    # Az UTOLSO elkezdett lepes meg nem fejezodott be, ha nincs osszefoglalo.
+    if not befejezodott and sorrend:
+        utolso = sorrend[-1]
+        if naplobeli[utolso]["allapot"] == "ok":
+            naplobeli[utolso]["allapot"] = "fut" if fut else "megszakadt"
+
+    alap["befejezodott"] = befejezodott
+    alap["megallt"] = megallt
+
+    if alap["kezdet"]:
+        try:
+            k = datetime.datetime.fromisoformat(alap["kezdet"])
+            v = (datetime.datetime.now() if (fut or not befejezodott)
+                 else datetime.datetime.fromtimestamp(LOG_PATH.stat().st_mtime))
+            alap["eltelt_mp"] = max(0, int((v - k).total_seconds()))
+        except ValueError:
+            pass
+
+    # ── a KANONIKUS lista, es ra a naplo allapota ─────────────────────────
+    ki: list[dict] = []
+    latott: set[str] = set()
+    elozo_kesz = True
+    for i, lepes in enumerate(lepesek(), 1):
+        latott.add(lepes.nev)
+        adat = naplobeli.get(lepes.nev)
+        if adat is None:
+            # Meg nem jart itt a lanc. Ha egy KOTELEZO lepes elbukott,
+            # a hatralevo resz KIMARAD -- ezt kulon jeloljuk.
+            allapot = "kimaradt" if megallt else ("var" if not befejezodott
+                                                  else "nem_futott")
+            adat = {"allapot": allapot, "hiba": None, "kimenet": []}
+        ki.append({
+            "sorszam": i, "nev": lepes.nev, "magyarazat": lepes.magyarazat,
+            "parancs": "./leadgen.sh " + " ".join(lepes.argv),
+            "kotelezo": lepes.kotelezo,
+            "allapot": adat["allapot"], "hiba": adat["hiba"],
+            "kimenet": adat["kimenet"][-kimenet_sorok:],
+        })
+        elozo_kesz = adat["allapot"] == "ok"
+
+    # A naploban szerepel, de a mai listaban mar nincs (atnevezett lepes).
+    for nev in sorrend:
+        if nev in latott:
+            continue
+        adat = naplobeli[nev]
+        ki.append({
+            "sorszam": len(ki) + 1, "nev": nev,
+            "magyarazat": "(mar nem resze a lancnak)", "parancs": "",
+            "kotelezo": False, "allapot": adat["allapot"],
+            "hiba": adat["hiba"], "kimenet": adat["kimenet"][-kimenet_sorok:],
+        })
+
+    alap["lepesek"] = ki
+    return alap
+
+
+def _ures_lepeslista() -> list[dict]:
+    """Meg nem futott lanc: minden lepes "var" allapotban."""
+    return [{"sorszam": i, "nev": l.nev, "magyarazat": l.magyarazat,
+             "parancs": "./leadgen.sh " + " ".join(l.argv),
+             "kotelezo": l.kotelezo, "allapot": "var", "hiba": None,
+             "kimenet": []}
+            for i, l in enumerate(lepesek(), 1)]
 
 
 def allapot_adat() -> dict:
