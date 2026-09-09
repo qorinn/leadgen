@@ -295,17 +295,19 @@ _AJANLAT_KET_MONDAT = """\
 
 _FELADAT_ROVID = """\
 ════════════════════════════════════════════════════════════════════════
-A FELADAT: 1-2 RÖVID MONDAT — MI ÁLL A HIRDETÉSBEN, MAJD MI NEHEZEDHET.
+A FELADAT: EGYETLEN RÖVID MONDAT — MI ÁLL A HIRDETÉSBEN.
 
-  1. MI ÁLL A HIRDETÉSBEN. Legfeljebb HÁROM dolgot nevezz meg az idézetből,
-     tömör, főnévi alakban. Hosszabb idézetnél VÁLOGATSZ, nem tömörítesz:
-     a három legfontosabb elem megy be, a többi kimarad. Úgy fogalmazd, hogy a HIRDETÉS mondja ki, ne te:
-     "A feladatok között ... is szerepel.", "A leírásban ... is szerepel."
-  2. MI NEHEZEDHET. Az óvatos következtetés. Mondd meg KONKRÉTAN, mi válik
-     nehézzé ("melyik javítás hol tart"). A puszta "nehézzé válhat" üres.
+  Legfeljebb HÁROM dolgot nevezz meg az idézetből, tömör, főnévi alakban.
+  Hosszabb idézetnél VÁLOGATSZ, nem tömörítesz: a három legfontosabb elem
+  megy be, a többi kimarad. Úgy fogalmazd, hogy a HIRDETÉS mondja ki, ne te:
+  "A feladatok között ... is szerepel.", "A leírásban ... is szerepel."
 
-Megoldást NE ajánlj: azt a levél következő bekezdése mondja ki, és ha te is
-kimondanád, kétszer szerepelne.
+⚠️ KÖVETKEZTETÉST NE FŰZZ HOZZÁ. Ne mondd meg, mi nehezedhet, mi csúszhat el,
+mi válhat nehézzé követni. A címzett maga vonja le — és a levél következő
+bekezdése úgyis erről szól ("pontosan az ilyen kézi, több helyen vezetett
+folyamatok kiváltására").
+
+Megoldást szintén NE ajánlj: se rendszert, se felületet, se automatizálást.
 
 ⚠️ MI AZ, AMIT VALÓJÁBAN TUDUNK. Csak azt, hogy MI ÁLL A HIRDETÉSBEN. Azt
 NEM tudjuk, mi tartozik ténylegesen a munkakörbe, és feladatokat végképp ne
@@ -318,8 +320,8 @@ mondata után, ami már megnevezte a forrást ("A profession.hu-n láttam a
 »Szervizkoordinátor« pozícióra kiírt hirdetésüket."). Ne kezdd újra a forrás
 megnevezésével ("Az álláshirdetésükben...", "Láttam, hogy...").
 
-⚠️ GONDOLATJEL HELYETT PONT. Két gondolat két mondat. A gondolatjellel
-összeragasztott mondat gépiesen hat, és a pont ugyanazt jelenti.
+⚠️ GONDOLATJEL HELYETT PONT. A gondolatjellel megtoldott mondat gépiesen
+hat, és többnyire épp a tiltott következtetést ragasztja oda.
 
 ⚠️ NE MAGYARÁZD EL, MI A MUNKA. A címzett munkairányító vagy cégvezető —
 PONTOSAN TUDJA, mit jelent a saját munkája. A hirdetésben szereplő feladatok
@@ -331,10 +333,11 @@ ROSSZ (robotos, és tényként állítja):
   -> Mi nem tudjuk, mi tartozik a munkakörükbe, csak azt, mi áll a
      hirdetésben. Helyette: "A feladatok között ... is szerepel."
 
-ROSSZ (gondolatjellel összeragasztva):
+ROSSZ (gondolatjellel megtoldva):
   "A feladatok között az árajánlatok és a rendelések feldolgozása is szerepel
    — több rendelésnél nehézzé válhat követni, melyik hol tart."
-  -> Ugyanez ponttal, két mondatban emberibb.
+  -> A gondolatjel után épp a TILTOTT következtetés jön. A mondatnak az
+     "is szerepel." pontnál vége.
 
 ROSSZ (átmásolja a hirdetés felsorolását):
   "A feladatok között az alkatrészek megrendelése, ellenőrzése és
@@ -342,9 +345,15 @@ ROSSZ (átmásolja a hirdetés felsorolását):
    folyamat adminisztrációja is szerepel."
   -> Ez a hirdetés szövege, nem a tiéd. Három tömör főnév elég.
 
-ROSSZ (üres a következtetés):
-  "Ezek együttes kezelése könnyen nehézzé válhat."
-  -> MI válik nehézzé? Enélkül a második mondat nem mond semmit.
+ROSSZ (következtetést fűz hozzá):
+  "A feladatok között az árajánlatok és a rendelések feldolgozása is szerepel.
+   Több párhuzamos rendelésnél könnyen nehézzé válhat követni, melyik hol
+   tart."
+  -> A második mondat FELESLEGES ÉS SABLONOS. Mérve 9 valódi kimeneten
+     (2026-09-09): MIND A 9 ugyanígy folytatódott ("könnyen nehézzé válhat
+     követni, melyik ... hol tart"), csak a főnév cserélődött. Ráadásul ez
+     az egyetlen rész, ami NEM a hirdetésből jön, hanem feltételezés a
+     működésükről.
 
 ROSSZ (elmagyarázza a nyilvánvalót):
   "A menetrendszerinti járatok menedzselése a gyakorlatban azt jelenti, hogy
@@ -360,39 +369,32 @@ JÓ:
   idézet: "A szükséges alkatrészek megrendelése, árajánlatok készítése, a
            javítások adminisztrációja"
   -> "A feladatok között az alkatrészbeszerzés, az árajánlatok és a javítások
-      adminisztrációja is szerepel. Több párhuzamos munkánál könnyen nehézzé
-      válhat követni, melyik javítás hol tart."
+      adminisztrációja is szerepel."
 
   idézet: "Beérkező szervizigények fogadása, technikusok ütemezése,
            munkalapok és dokumentációk kezelése"
   -> "A hirdetés szerint a szervizigények fogadása, a technikusok ütemezése
-      és a munkalapok kezelése egy kézben fut össze. Ilyenkor szokott nehéz
-      lenni, hogy mindhárom ugyanabban az állapotban maradjon."
+      és a munkalapok kezelése egy kézben fut össze."
 
   idézet: "Árajánlatok készítése, rendelések feldolgozása és visszaigazolása"
   -> "A leírásban az árajánlatok, a rendelések feldolgozása és a
-      visszaigazolás is szerepel. Több párhuzamos rendelésnél könnyen
-      elcsúszik, melyik hol tart."
+      visszaigazolás is szerepel."
 
-A SZERKEZET LEADENKÉNT UGYANEZ. A tartalom változik, a felépítés nem.
+EGY MONDAT, ÉS OTT VÉGE. A tartalom leadenként változik.
 ════════════════════════════════════════════════════════════════════════"""
 
 _HOSSZ_ROVID = """\
-- 1-2 mondat, ritkán 3, összesen legfeljebb 40 szó
-- GONDOLATJEL (—) HELYETT PONT: két gondolat két külön mondat. Gondolatjelet
-  csak akkor használj, ha tényleg nincs jobb megoldás
-- az első mondat CSAK azt mondja el, mi áll a hirdetésben: LEGFELJEBB HÁROM
-  elem, tömör főnévi alakban. Ha az idézet többet sorol fel, válaszd ki a
-  három legfontosabbat -- ne told be mindet
-- a második mondat EGY dolgot nevezzen meg, ami nehezedhet. Ne fűzz hozzá
-  további "és hogy ... naprakész-e" toldalékot: ott ér véget, ahol a lényeg
+- PONTOSAN EGY mondat, legfeljebb 25 szó
+- CSAK azt mondd el, mi áll a hirdetésben: LEGFELJEBB HÁROM elem, tömör
+  főnévi alakban. Ha az idézet többet sorol fel, válaszd ki a három
+  legfontosabbat -- ne told be mindet
 - SOHA ne írd, hogy valami "is ide tartozik", "is a feladatok közé tartozik"
   vagy "a munkakör része" — azt nem tudjuk. Azt tudjuk, mi SZEREPEL a
   hirdetésben
-- a következtetés NEVEZZE MEG, mi válik nehézzé (melyik munka hol tart,
-  melyik ügyfél mit kapott, hol áll egy rendelés); a puszta "nehézzé
-  válhat" üres
+- KÖVETKEZTETÉST NE FŰZZ HOZZÁ: se "nehézzé válhat", se "elcsúszhat", se
+  "nehéz követni". A címzett maga vonja le
 - MEGOLDÁST NE EMLÍTS: se rendszert, se felületet, se automatizálást
+- GONDOLATJEL (—) HELYETT PONT
 """
 
 
@@ -430,9 +432,9 @@ _OVATOSSAG_KET_MONDAT = """\
 """
 
 _OVATOSSAG_ROVID = """\
-- a címzett működéséről SOHA ne diagnosztizálj tényként. Az óvatosságot a
-  második mondat igealakja hordozza ("válhat", "szokott", "könnyen
-  elcsúszik"); "szerintem"-mel NE kezdd, mert elöl a tények állnak
+- a címzett működéséről SOHA ne diagnosztizálj. Itt erre nincs is szükség:
+  a mondat CSAK a hirdetés tartalmát mondja vissza, tehát tény, nem
+  feltételezés. Ezért "szerintem"-mel se kezdd -- nincs mit puhítani
 """
 
 _SABLON_KET_MONDAT = """\

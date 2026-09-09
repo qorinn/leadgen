@@ -152,10 +152,30 @@ class TestPrompt:
     """CLAUDE.md: "Ellentmondo hossz-utasitas = a modell talalgat." A
     mondatszam MINDEN erintett reszt egyszerre valt."""
 
-    def test_az_ops_pain_rovidot_ker(self):
+    def test_az_ops_pain_EGY_mondatot_ker(self):
+        """⚠️ FELHASZNALOI DONTES, 2026-09-09: a masodik mondat kikerult.
+
+        Merve 9 valodi kimeneten a valtoztatas elott: MIND A 9 ugyanazt a
+        masodik mondatot irta ("konnyen nehezze valhat kovetni, melyik ...
+        hol tart"), csak a fonev cserelodott. Ez pontosan az a hiba, amit a
+        CLAUDE.md mar rogzitett: "a prompt few-shot peldai SABLONNA valnak".
+
+        Az elso mondat viszont valodi kulonbseget mutat: az a HIRDETESBOL jon.
+        """
         s = prompts.personalization_system(True, "ops_pain", "webapp")
-        assert "1-2 RÖVID MONDAT" in s
-        assert "1-2 mondat, ritkán 3" in s
+        assert "EGYETLEN RÖVID MONDAT" in s
+        assert "PONTOSAN EGY mondat" in s
+        assert "KÖVETKEZTETÉST NE FŰZZ HOZZÁ" in s
+
+    def test_az_ops_pain_promptbol_KIKERULT_a_kovetkeztetes_kerese(self):
+        """A hossz-szabaly, a peldak es a feladat-leiras EGYUTT valtozott.
+        Ha barmelyik ottmarad, a modell ket ellentetes utasitast kap."""
+        s = prompts.personalization_system(True, "ops_pain", "webapp")
+        for maradvany in ("1-2 mondat, ritkán 3", "MI NEHEZEDHET",
+                          "a második mondat EGY dolgot nevezzen meg",
+                          "a következtetés NEVEZZE MEG",
+                          "második mondat igealakja"):
+            assert maradvany not in s, f"ottfelejtett utasitas: {maradvany!r}"
 
     def test_az_ops_pain_promptban_NINCS_ketmondatos_utasitas(self):
         """Ez a teszt a lenyeg: a regi, KOTOTT mondatszamu utasitas
@@ -325,3 +345,45 @@ class TestCimFigyelmeztetes:
         assert "figyelmeztetesek" in tsx
         for szo in ("személyes cím", "szerepkörös cím", "központi cím"):
             assert szo not in tsx
+
+
+class TestElsoMondat:
+    """A mar legeneralt, KETMONDATOS szemelyre szabasok vagasa.
+
+    ⚠️ MIERT NEM GENERALJUK UJRA: az elso mondat valtozatlanul helyes es
+    groundolt -- az idezetbol jon. Az ujrageneralas fizetos AI-hivas lenne
+    azert, hogy ugyanazt kapjuk vissza.
+    """
+
+    def test_a_masodik_mondatot_levagja(self):
+        from leadgen.score import elso_mondat
+        assert elso_mondat(
+            "A hirdetésben az X és az Y is szerepel. Több munkánál könnyen "
+            "nehézzé válhat követni, melyik hol tart."
+        ) == "A hirdetésben az X és az Y is szerepel."
+
+    def test_a_MAGYAR_ROVIDITES_pontja_NEM_mondathatar(self):
+        """⚠️ Nem eleg pontra vagni: a magyar cegnevek es roviditesek pontot
+        tartalmaznak ("Kft.", "sz.", "kb."). A mondathatar jele a pont UTANI
+        szokoz ES nagybetu."""
+        from leadgen.score import elso_mondat
+        assert elso_mondat(
+            "A feladatok között a Kft. adminisztrációja is szerepel. Ilyenkor nehéz."
+        ) == "A feladatok között a Kft. adminisztrációja is szerepel."
+
+    def test_az_egymondatos_szoveget_bekeni_hagyja(self):
+        from leadgen.score import elso_mondat
+        egy = "A hirdetés szerint a szervizigények kezelése is szerepel."
+        assert elso_mondat(egy) == egy
+        assert elso_mondat("") == ""
+
+    def test_a_generalas_is_vag_a_ROVID_kampanynal(self):
+        """⚠️ A PROMPT NEM ELEG. A nyelvi modell nem determinisztikus: eleg,
+        ha tizbol egyszer hozzatold egy kovetkeztetest, es az sablonos masodik
+        mondatkent megy ki. A vagas ingyenes es biztos."""
+        import inspect
+
+        from leadgen import score
+
+        forras = inspect.getsource(score._personalization)
+        assert "ROVID_KAMPANYOK" in forras and "elso_mondat" in forras

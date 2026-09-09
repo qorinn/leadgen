@@ -36,6 +36,8 @@ NEGY SZABALY, AMI ITT NEM KOZMETIKA
 """
 from __future__ import annotations
 
+import re
+
 import json
 from dataclasses import dataclass, field
 
@@ -125,6 +127,27 @@ def arbitral(webapp: float, website: float, mobile: float,
 
 
 # ─── A minosites ───────────────────────────────────────────────────────────
+
+def elso_mondat(szoveg: str) -> str:
+    """A szemelyre szabas ELSO mondata.
+
+    MIERT KELL: az `ops_pain` mondata 2026-09-09-ig KET mondatbol allt --
+    (1) mi all a hirdetesben, (2) mi nehezedhet. A masodikat a felhasznaloi
+    dontes kivette (a prompt is ezt kapja), de a MAR LEGENERALT mondatok
+    ketmondatosak maradtak.
+
+    ⚠️ MIERT NEM GENERALJUK UJRA: az elso mondat valtozatlanul helyes es
+    groundolt -- az idezetbol jon. Az ujrageneralas fizetos AI-hivas lenne
+    azert, hogy ugyanazt kapjuk vissza.
+
+    ⚠️ A MONDATHATART NEM ELEG PONTRA VAGNI: a magyar cegnevek es
+    roviditesek ("Kft.", "sz.", "kb.") pontot tartalmaznak. Ezert pont UTAN
+    szokoz ES nagybetu kell -- ez a mondathatar tenyleges jele.
+    """
+    darabok = re.split(r"(?<=[.!?])\s+(?=[A-Z\u00c1\u00c9\u00cd\u00d3\u00d6\u0150\u00da\u00dc\u0170])",
+                       " ".join((szoveg or "").split()))
+    return darabok[0].strip() if darabok else ""
+
 
 def _forrasszoveg(company_id) -> tuple[str, dict, object | None]:
     """A hirdetes szovege -- EZ a grounding forrasa es a prompt bemenete."""
@@ -245,6 +268,18 @@ def _personalization(rs: dict, evidence: list, szoveg: str,
 
     stats.konyv.add_result(r)
     mondat = " ".join((r.text or "").split()).strip().strip('"')
+
+    # ⚠️ A ROVID KAMPANYNAL EGY MONDAT AZ EGESZ -- ES EZT NEM BIZZUK A
+    # MODELLRE. A prompt egyetlen mondatot ker, de a nyelvi modell nem
+    # determinisztikus: eleg, ha tizbol egyszer hozzatold egy kovetkeztetest,
+    # es az a level MASODIK mondatakent megy ki, sablonosan.
+    #
+    # Merve (2026-09-09, a valtoztatas elott): 9 kimenetbol MIND A 9 ugyanazt
+    # a masodik mondatot irta ("konnyen nehezze valhat kovetni, melyik ...
+    # hol tart"), csak a fonev cserelodott. A vagas itt ingyenes es biztos.
+    if kampany in prompts.ROVID_KAMPANYOK:
+        mondat = elso_mondat(mondat)
+
     if not mondat or len(mondat) > 350:
         stats.personalization_bukas += 1
         return ""

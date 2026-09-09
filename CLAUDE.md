@@ -469,6 +469,30 @@ kimondja, hogy a példák a szerkezetet mutatják és nem a szövegezést, és
 felsorol tiltott sablon-fordulatokat. **Prompt-módosítás után mindig
 6+ kimenetet nézz egyszerre**, ne egyet.
 
+**Az `ops_pain` személyre szabása EGY mondat, és ez mérésből következik.**
+2026-09-09-ig két mondat volt: (1) mi áll a hirdetésben, (2) mi nehezedhet.
+Kilenc valódi kimenetet egymás alá téve **mind a kilenc** ugyanúgy folytatódott
+— *„könnyen nehézzé válhat követni, melyik … hol tart"* —, csak a főnév
+cserélődött. Ugyanaz a hiba, mint a 2026-08-25-i eset: a few-shot példa
+sablonná válik, és **egyetlen kimeneten ez nem látszik**.
+
+A második mondat ráadásul az egyetlen rész volt, ami **nem a hirdetésből
+jött**, hanem feltételezés a működésükről — az elsőt az idézet alapozza meg.
+A levél harmadik bekezdése („pontosan az ilyen kézi, több helyen vezetett
+folyamatok kiváltására") amúgy is elvégzi a kapcsolást.
+
+**A prompt nem elég hozzá: a vágás kódban is megvan** (`score.elso_mondat()`,
+`ROVID_KAMPANYOK`). A nyelvi modell nem determinisztikus — elég, ha tízből
+egyszer hozzátold egy következtetést, és az sablonos második mondatként megy
+ki. **A mondathatárt nem szabad puszta pontra vágni:** a magyar cégnevek és
+rövidítések pontot tartalmaznak („Kft.", „sz."), ezért pont + szóköz +
+nagybetű a feltétel.
+
+**A már kiküldött (`sent`) leadek szövege NEM változik.** Az `outreach` sor a
+sorba állításkor befagyasztja a personalizationt, hogy egy futó sorozat ne
+váltson üzenetet menet közben — a `queued` sorokat viszont érdemes átvezetni,
+mert azoknak még nem ment ki semmi.
+
 **Ellentmondó hossz-utasítás = a modell találgat.** Ugyanabban a promptban
 egyszerre szerepelt *„egyetlen mondat"*, *„KÉT-HÁROM MONDAT"* és *„három
 mondat, maximum 70 szó"* — a bővítések rétegződtek egymásra. A modell
