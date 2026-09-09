@@ -289,6 +289,17 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         Lepes("feedback", ["feedback"],
               "a kuldo CSV-inek beolvasasa (KOTELEZO az export elott)",
               kotelezo=True),
+        # ⚠️ AZ EXPORT ELE KELL. Az export a `lead_position` mezot a
+        # `title_clean`-bol veszi, ha van -- ha ez a lepes utana futna, a mai
+        # uj hirdetesek NYERS cimmel kerulnenek a leads.csv-be, es a level
+        # mondat kozepen nagybetus, helynevet tartalmazo cimet hasznalna.
+        #
+        # Olcso: a CIMRE gyorsitotarazunk, nem a cegre, es ugyanaz a cim
+        # tobb hirdetesben is elofordul. Merve az elso teljes futason
+        # (2026-09-09): 72 hirdetes, 63 AI-hivas, 6 cache -- innentol napi
+        # nehany uj cim.
+        Lepes("pozicio-cimek", ["pozicio-cimek", "--limit", "50"],
+              "a hirdetes-cimek levelbe illesztheto alakja (AI, olcso)"),
         Lepes("classify-replies", ["classify-replies", "--limit", "50"],
               "AI valasz-osztalyozas (a `feedback` altal behozott valaszokra)"),
     ]

@@ -469,6 +469,34 @@ kimondja, hogy a példák a szerkezetet mutatják és nem a szövegezést, és
 felsorol tiltott sablon-fordulatokat. **Prompt-módosítás után mindig
 6+ kimenetet nézz egyszerre**, ne egyet.
 
+**A hirdetés címe AI-jal formázódik levélbe illeszthető alakra
+([leadgen/pozicio.py](leadgen/pozicio.py)) — és ez indokolt AI-használat.**
+A cím szó szerint kerül a levélbe („láttam a *{cím}* pozícióra kiírt
+hirdetésüket"), a hirdetések címei viszont állásportál-alakúak: nagybetűsek,
+helynevet és műszakot tartalmaznak. Mérve 66 valódi címen: a determinisztikus
+kisbetűsítés a **tulajdonneveket is elrontja** („Dutch Speaking…" →
+„dutch speaking…", „Újpesten" → „újpesten"), a helyszín pedig csak akkor
+vágható le szabállyal, ha kötőjel választja el — a „Diszpécser diákmunka
+Újpesten" esetén nem.
+
+⚠️ **A cím ÁLLÍTÁS a címzettről.** Ha a modell más pozíciót ad vissza, a levél
+nem létező hirdetésre hivatkozik. Ezért minden kimenet átmegy egy
+tény-ellenőrzésen (`pozicio._ervenyes`): a kimenet minden érdemi szavának
+közös töve kell legyen a bemenet valamelyik szavával — a modell tehát csak
+**rövidíthet, sosem találhat ki**. Bukás esetén a determinisztikus alak megy,
+ami legfeljebb csúnya, de sosem hamis.
+
+**A gyorsítótár a CÍMRE kulcsol, nem a cégre.** Ugyanaz a cím sok
+hirdetésben előfordul („Diszpécser" tízszer); cégenkénti gyorsítótárral
+minden alkalommal újra fizetnénk ugyanazért. Mérve az első teljes futáson:
+72 hirdetés → 63 AI-hívás, 6 cache — innentől napi néhány új cím.
+
+**A záró kisbetűsítés determinisztikus, nem AI.** A modell többnyire
+kisbetűvel kezd, de 66 címből 7 maradt nagybetűs — és ebből **5 helyesen**
+(„BULK logisztikai koordinátor", „IT Help Desk munkatárs", „Norwegian
+Speaking…"). A szabály, ami mind a 7-et jól kezeli: akkor kisbetűsíts, ha a
+többi rész már csupa kisbetű **és** az első szó nem betűszó.
+
 **Az `ops_pain` személyre szabása EGY mondat, és ez mérésből következik.**
 2026-09-09-ig két mondat volt: (1) mi áll a hirdetésben, (2) mi nehezedhet.
 Kilenc valódi kimenetet egymás alá téve **mind a kilenc** ugyanúgy folytatódott

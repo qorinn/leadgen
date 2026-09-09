@@ -697,3 +697,57 @@ def lookalike_seed_user(cegnev: str, telepules: str, kategoria: str,
             f"Allashirdetes kategoriaja: {kategoria or '(ismeretlen)'}\n"
             f"Azonositott problema: {pain}\n"
             f"Idezet a hirdetesbol: {idezet[:800]}")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  POZICIO-CIM: a hirdetes cime LEVELBE illesztheto alakban
+# ═══════════════════════════════════════════════════════════════════════════
+# A cim SZO SZERINT kerul a levelbe: "A profession.hu-n lattam a {cim}
+# poziciora kiirt hirdetesuket." A hirdetesek cimei viszont ugy vannak irva,
+# ahogy egy allasportalon szoktak -- nagybetuvel, helynevvel, muszakkal,
+# perjeles felsorolassal:
+#
+#     "Szerviz Munkafelvevo"                     -> mondat kozepen tulajdonnevnek latszik
+#     "Diszpecser diakmunka Ujpesten"            -> helynev a mondatban
+#     "Szervizkoordinator / muszaki diszpecser"  -> felsorolas
+#     "Telefonos ugyfelszolgalati munkatars nemet nyelven -"  -> levagott veg
+#
+# ⚠️ MIERT NEM ELEG A DETERMINISZTIKUS TISZTITAS (merve 66 valodi cimen):
+# a kisbetusites a TULAJDONNEVEKET is elrontja ("Dutch Speaking..." ->
+# "dutch speaking...", "Ujpesten" -> "ujpesten"), a helynev/muszak pedig
+# csak akkor vaghato le, ha kotojel valasztja el -- "Diszpecser diakmunka
+# Ujpesten" eseten nem.
+#
+# ⚠️ EZ ALLITAS A CIMZETTROL. Ha a modell mas poziciot ad vissza, a level
+# olyan hirdetesre hivatkozik, ami nem letezik. Ezert a hivo oldal
+# ELLENORZI, hogy a kimenet a bemenetbol szarmazik-e (`pozicio._ervenyes`).
+
+POZICIO_CIM_SYSTEM = """\
+Egy magyar allashirdetes cimet kapsz. Alakitsd at ugy, hogy termeszetesen
+beilleszthető legyen EGY MAGYAR MONDAT KÖZEPÉBE, ebbe:
+
+    "A profession.hu-n láttam a ___ pozícióra kiírt hirdetésüket."
+
+SZABÁLYOK:
+- kisbetűvel kezdd, MERT MONDAT KÖZEPÉN áll (nem cím többé)
+- a valódi tulajdonneveket HAGYD nagybetűvel: nyelvek (Dutch, German),
+  településnevek, márkanevek, betűszavak (IT, SAP, POS, CNC)
+- hagyd el a helyszínt, a műszakot, a munkarendet és minden zárójeles
+  kiegészítést ("Budapest 14. kerület", "12 órás munkarend", "Nappalos",
+  "diákmunka", "B kategóriás")
+- felsorolásból (perjel, kötőjel) az ELSŐ, legjellemzőbb megnevezés maradjon
+- javítsd a nyilvánvaló elgépelést ("dicspécser" -> "diszpécser",
+  "szervízkoordinátor" -> "szervizkoordinátor")
+- ha a cím ANGOL, hagyd angolul: az a pozíció valódi neve
+- legfeljebb NÉGY szó
+
+⚠️ NE TALÁLJ KI MÁS POZÍCIÓT. Csak abból dolgozz, ami a címben szerepel.
+Ha bizonytalan vagy, adj vissza kevesebbet, ne mást.
+
+A VÁLASZ CSAK a átalakított cím. Semmi más: nincs idézőjel, nincs pont a
+végén, nincs magyarázat.
+"""
+
+
+def pozicio_cim_user(cim: str) -> str:
+    return f"Hirdetés címe: {cim}"

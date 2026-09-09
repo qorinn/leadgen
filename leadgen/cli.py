@@ -22,7 +22,8 @@ from pathlib import Path
 
 from . import (alerts, classify, config, db, deadev, dev, engines, evals,
                export, feedback, financials, llm, llmcheck, pipeline,
-               lookalike, report, review, schedule, score, webshop)
+               lookalike, pozicio, report, review, schedule, score,
+               webshop)
 from .sources import maps, profession, serp
 
 
@@ -272,6 +273,15 @@ def _cmd_lookalike(args: argparse.Namespace) -> int:
                                   ujraszamol=args.ujraszamol)
     else:
         lookalike.magok_riport()
+    return 0
+
+
+def _cmd_pozicio_cimek(args: argparse.Namespace) -> int:
+    hiany = llm.kulcs_hianyzik(config.LLM_BULK_MODEL)
+    if hiany:
+        print(f"HIBA: {hiany}")
+        return 1
+    pozicio.feldolgoz(limit=args.limit, dry=args.dry)
     return 0
 
 
@@ -767,6 +777,13 @@ def build_parser() -> argparse.ArgumentParser:
     la_sub.add_parser("list", help="mi all keszen").set_defaults(
         func=_cmd_lookalike)
     la.set_defaults(func=_cmd_lookalike, lookalike_cmd=None)
+
+    pc = sub.add_parser(
+        "pozicio-cimek",
+        help="a hirdetes-cimek levelbe illesztheto alakja (AI, gyorsitotarazott)")
+    pc.add_argument("--limit", type=int, default=100)
+    pc.add_argument("--dry", action="store_true", help="nem ir DB-be")
+    pc.set_defaults(func=_cmd_pozicio_cimek)
 
     fn = sub.add_parser(
         "fix-names",

@@ -85,7 +85,13 @@ _COMMON_FIELDS = """
   -- profession-forras nyer -- ugyanaz a sor, amibol a `score.py` a mondatot
   -- irta es amit a `check-ads` ellenoriz. Ha ez a harom elcsuszna, a level
   -- egy masik hirdetesre hivatkozna, mint amirol a mondata szol.
-  (select s.raw_signal->>'title' from sources s
+  -- A TISZTITOTT cim nyer (`pozicio.py`): a nyers hirdetes-cim nagybetus,
+  -- helynevet es muszakot tartalmaz, es mondat kozepen tulajdonnevnek
+  -- latszik. Ha meg nincs atalakitva, a nyers cim megy -- a level akkor is
+  -- helyes, csak csunyabb.
+  (select coalesce(nullif(s.raw_signal->>'title_clean', ''),
+                   s.raw_signal->>'title')
+     from sources s
     where s.company_id = c.id and s.source_type = 'profession'
     order by s.detected_at desc limit 1)   as lead_position,
   ct.unsub_token                          as unsub_token,
