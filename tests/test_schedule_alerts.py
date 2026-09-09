@@ -311,8 +311,8 @@ def test_a_lancot_caffeinate_inditja():
     argv = schedule._plist_dict()["ProgramArguments"]
     assert argv[0] == "/usr/bin/caffeinate", \
         "a lancot nem `caffeinate` inditja -- a gep elalszik futas kozben"
-    assert "-i" in argv[:2], \
-        "a `-i` nelkul a `caffeinate` a fedel lecsukasat is felulirna"
+    assert "-i" in argv, \
+        "a `-i` nelkul a tetlensegi alvas nincs tiltva"
     assert argv[-1] == "daily" and argv[-2].endswith("leadgen.sh")
 
 
@@ -430,3 +430,47 @@ def test_a_step_health_frissites_soha_nem_dob(monkeypatch):
 
     monkeypatch.setattr(db, "connect", robban)
     schedule._step_health_frissit("teszt_soha_nem_letezo_lepes", False)  # nem dobhat
+
+
+class TestAlvasMegelozes:
+    """⚠️ EZ A TESZT KET NAP ELVESZTETT IDEJET ORZI (2026-09-08, 09-09).
+
+    A lanc egy laptopon fut, es a gep ELALSZIK kozben. Ket egymast koveto
+    napon merve, HALOZATON es 100%-on:
+
+        09-09  07:25:00  Wake      <- a pmset utemezett, TELJES ebresztese
+               07:26:15  DarkWake  <- 75 masodperc mulva mar visszaaludt
+               07:42:42  DarkWake  <- a lanc vegul csak itt indult
+               07:58, 08:15        <- es kozben meg ketszer elaludt
+
+    A lanc 54 percig tartott, amibol ~34 perc alvas volt.
+    """
+
+    def test_a_plist_a_RENDSZER_alvast_is_tiltja(self):
+        """A `-i` csak a TETLENSEGI alvast tiltja
+        (`PreventUserIdleSystemSleep`). A Power Nap karbantarto ablaka
+        viszont fix ideig tart, majd `Sleep Service Back to Sleep` neven
+        VISSZAKULDI aludni a gepet -- az nem tetlensegi alvas.
+
+        A `-s` (`PreventSystemSleep`) az, ami ezt megelozi. Elesben merve:
+        `caffeinate -i`   -> PreventSystemSleep 0
+        `caffeinate -s -i` -> PreventSystemSleep 1
+        """
+        from leadgen import schedule
+
+        argv = schedule._plist_dict()["ProgramArguments"]
+        assert argv[0].endswith("caffeinate")
+        assert "-s" in argv, (
+            "a plist csak `-i`-t ad a caffeinate-nek -- az a Power Nap "
+            "visszaalvasat NEM elozi meg")
+
+    def test_a_magyarazat_a_kodban_marad(self):
+        """A `-s` egy soros valtozas, aminek az OKA harom napi meresbol jott.
+        Ha a kommentet valaki kitorli, a kovetkezo olvaso ártalmatlan
+        felesleget lat benne, es visszaallitja `-i`-re."""
+        import inspect
+
+        from leadgen import schedule
+
+        forras = inspect.getsource(schedule._plist_dict)
+        assert "PreventSystemSleep" in forras

@@ -605,8 +605,19 @@ környezettel indít** — a `PATH`-ban nincs benne a Homebrew, ahol a venv
 Pythonja van. Mindhárom hibát csak éles launchd-futás mutatta meg, kézi
 futtatás soha.
 
-**A `caffeinate -i` akkumulátoron NEM tartja ébren a gépet — és emiatt
-kilenc napig három különböző hibaüzenetet kergettünk.** A `pmset -g log`
+**A `caffeinate -i` NEM tartja ébren a gépet — töltőn sem —, és emiatt
+kilenc napig három különböző hibaüzenetet kergettünk.** (2026-09-09 óta a
+plist `-s -i`-t ad: a `-s` a `PreventSystemSleep` assertiont hozza létre,
+amit a `-i` nem — élesben mérve `caffeinate -i` → `PreventSystemSleep 0`,
+`caffeinate -s -i` → `1`. A `-s` csak hálózatról működik, de a felhasználó
+töltőn hagyja a gépet.)
+
+**Az ébresztés TÍPUSA nem volt a probléma, és ez a leggyakoribb tévút itt.**
+A `pmset repeat wake` 07:25-ös ébresztése már 2026-09-09-én is *teljes*
+`Wake` volt, nem DarkWake — 75 másodperc múlva mégis visszaaludt a gép, mert
+semmi nem tartotta ébren a lánc 07:30-as indulásáig. Egy „ébressze fel
+jobban" típusú javítás ezért önmagában nem old meg semmit; az assertion tart,
+nem az ébresztés. A `pmset -g log`
 mutatta meg (2026-09-08): a lánc 07:30:10-kor egy DarkWake ablakban indult,
 a Mac 07:31-kor visszaaludt, 07:48:08-kor ébredt — és így tovább, 09:12-ig.
 A napló szerint `Sleep Service Back to Sleep`, `cap time=180 secs`: a Power

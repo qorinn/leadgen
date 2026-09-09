@@ -988,18 +988,33 @@ Ez nem hiba a beállításban. Akkumulátoron a macOS néhány percenként rövi
 karbantartó ablakot ad, majd visszaküldi aludni a gépet — ezt a `caffeinate`
 nem tudja megakadályozni.
 
-**A töltő önmagában nem elég — a fedélnek is nyitva kell lennie.** Mérve
-2026-09-09-én: a gép **hálózaton volt, 100%-on**, és mégis kétszer
-visszaaludt a lánc közben (07:58 és 08:15). Csukott fedéllel a macOS akkor is
-alszik, ha tölt.
+**2026-09-09 óta a lánc erősebben tartja ébren a gépet.** Korábban csak a
+*tétlenségi* alvást tiltotta, most magát a rendszer-alvást is
+(`caffeinate -s`) — ez **töltőn működik**, akkumulátoron a macOS felülbírálja.
 
-**De ez már nem okoz hibát.** A 2026-09-08-i javítás óta a rendszer túléli az
-alvást: minden adatbázis-műveletet újrapróbál ébredés után. Ugyanezen a
-futáson **nulla kapcsolati hiba** volt — csak lassabb lett (54 perc, amiből
-~34 perc alvás).
+Miért kellett: mérve két egymást követő napon, hálózaton, 100%-on a gép a
+lánc közben többször visszaaludt. A 09-09-i futás 54 percig tartott, amiből
+~34 perc alvás volt.
 
-Ha siet, nyisd fel a fedelet 7:30-ra. Ha nem sietsz, hagyd — a lánc
-befejeződik magától.
+**Az ébresztés típusa nem volt a gond.** A 7:25-ös ébredés már addig is
+*teljes* ébredés volt — de 75 másodperc múlva a gép visszaaludt, mert semmi
+nem tartotta ébren a lánc 7:30-as indulásáig.
+
+**Egy dolog maradt, amit neked kell megtenned** (egyszer, jelszót kér):
+
+```bash
+sudo pmset repeat wakeorpoweron MTWRFSU 07:29:00
+```
+
+Ez egy perccel a lánc elé teszi az ébresztést, tehát a lánc már ébren
+induló gépen kezd. Enélkül is működik, csak lehet, hogy néhány percet késik.
+
+**Alvás esetén sincs baj.** A 2026-09-08-i javítás óta a rendszer túléli:
+minden adatbázis-műveletet újrapróbál ébredés után. A 09-09-i futáson
+**nulla kapcsolati hiba** volt — csak lassabb lett.
+
+**A fedél lecsukása továbbra is elaltatja a gépet** — azt semmilyen
+beállítás nem előzi meg.
 
 Ha reggel 7:30-kor csukva a laptop, a lánc a felnyitás után indul el.
 

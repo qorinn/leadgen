@@ -504,10 +504,35 @@ def _plist_dict() -> dict:
         # "server closed the connection unexpectedly") -- harom kulonbozo
         # hibauzenet, EGY kozos ok.
         #
-        # `-i`: csak a TETLENSEGI alvast tiltja. A fedel lecsukasa tovabbra is
-        # elaltatja a gepet -- nem vesszuk el a felhasznalotol az iranyitast.
+        # ⚠️ `-s` ES `-i` -- A KETTO MAST TILT, ES A `-s` A LENYEG.
+        #
+        #   -i : csak a TETLENSEGI alvast tiltja (PreventUserIdleSystemSleep)
+        #   -s : magat a rendszer-alvast tiltja (PreventSystemSleep).
+        #        A man szerint "valid only when system is running on AC power".
+        #
+        # MIERT NEM VOLT ELEG A `-i` (merve 2026-09-08 es 09-09, ket egymast
+        # koveto napon): a Power Nap karbantarto ablaka fix ideig tart
+        # (`SleepService: window begins with cap time=180 secs`), majd
+        # `Sleep Service Back to Sleep` neven VISSZAKULDI aludni a gepet. Ez
+        # nem tetlensegi alvas, tehat a `-i` nem elozi meg.
+        #
+        # 09-09-i meres, HALOZATON, 100%-on:
+        #     07:25:00  Wake       <- a pmset utemezett, TELJES ebresztese
+        #     07:26:15  DarkWake   <- 75 masodperc mulva mar visszaaludt
+        #     07:42:42  DarkWake   <- a lanc vegul csak itt indult el
+        #     07:58, 08:15        <- es kozben meg ketszer elaludt
+        # A lanc igy 54 percig tartott, amibol ~34 perc alvas volt.
+        #
+        # ⚠️ AZ EBRESZTES TIPUSA NEM A PROBLEMA. A 07:25-os ebredes MAR MA IS
+        # teljes `Wake` volt, nem DarkWake -- megsem segitett, mert semmi nem
+        # TARTOTTA ebren a lanc inditasaig. Az ebresztest atallitani ezert
+        # onmagaban nem old meg semmit; a `-s` assertion az, ami tart.
+        #
+        # A FEDEL LECSUKASA TOVABBRA IS ELALTATJA a gepet -- azt egyetlen
+        # assertion sem elozi meg, es nem is akarjuk elvenni a felhasznalotol
+        # az iranyitast.
         "ProgramArguments": [
-            "/usr/bin/caffeinate", "-i",
+            "/usr/bin/caffeinate", "-s", "-i",
             str(config.BASE / "leadgen.sh"), "daily",
         ],
         "WorkingDirectory": str(config.BASE),
