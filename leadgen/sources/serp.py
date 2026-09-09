@@ -48,6 +48,31 @@ SOURCE_TYPE = "serp"
 # Hany talalatot kerunk keresesenkent. 20 = az elso ket Google-oldal.
 TALALAT_KERESESENKENT = 20
 
+# ⚠️ AZ ACTOR CSAK EZEKET AZ ERTEKEKET FOGADJA EL a `limit` mezoben.
+#
+# ELES HIBA (2026-09-09): a payload `str(min(maradek, 20))`-at kuldott, ahol a
+# `maradek` a MEG HATRALEVO keret -- vagyis tetszoleges szam. Az elso ket
+# kereses veletlenul kerek szamot adott (40, 20), a harmadikra viszont mar
+# egy "csunya" ertek jott ki, es az actor HTTP 400-zal elutasitotta:
+#
+#     Field input.limit must be equal to one of the allowed values:
+#     "10", "20", "30", "40", "50", "100", "all"
+#
+# A hiba az ELSO eles lancfutason bukott ki, a kezi teszten nem -- ott a
+# keret veletlenul pont a megengedett ertekekre esett.
+_ENGEDETT_LIMIT = (10, 20, 30, 40, 50, 100)
+
+
+def _limit_ertek(maradek: int) -> str:
+    """A legnagyobb MEGENGEDETT limit, ami meg belefer a keretbe.
+
+    Ha a maradek a legkisebb megengedett ertek ala esik, akkor is 10-et
+    kerunk: a keret tullepese legfeljebb nehany talalat, a `futtat` pedig a
+    kovetkezo korben ugyis megall (`maradek <= 0`).
+    """
+    jok = [e for e in _ENGEDETT_LIMIT if e <= maradek]
+    return str(jok[-1] if jok else _ENGEDETT_LIMIT[0])
+
 
 def _kibont(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Az actor valaszabol lapos talalat-lista.
@@ -203,7 +228,7 @@ def _forras(engine: EngineDef) -> gyujtes.Forras:
         url_prefix="serp",
         payload=lambda lek, maradek: {
             "keyword": lek.term,
-            "limit": str(min(maradek, TALALAT_KERESESENKENT)),
+            "limit": _limit_ertek(min(maradek, TALALAT_KERESESENKENT)),
             "country": "HU",
             "hl": "hu",
         },

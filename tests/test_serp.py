@@ -364,3 +364,50 @@ class TestMinosites:
         from leadgen import engines
         assert engines.ALL_ENGINES["ops_lookalike"].qualifier \
             .exclude_means_competitor is False
+
+
+class TestLimitErtek:
+    """⚠️ EZ A TESZT EGY ELES LANCBUKAST OROZ (2026-09-09).
+
+    A payload `str(min(maradek, 20))`-at kuldott, ahol a `maradek` a meg
+    hatralevo keret -- tetszoleges szam. Az actor viszont csak fix ertekeket
+    fogad el, es HTTP 400-zal elutasit mindent mast.
+
+    A hiba a KEZI TESZTEN NEM JOTT ELO: ott a keret veletlenul pont a
+    megengedett ertekekre esett (40, majd 20). Csak az elso eles lancfutason
+    bukott ki, a harmadik keresesnel.
+    """
+
+    def test_minden_keret_ertekre_ENGEDETT_limitet_adunk(self):
+        from leadgen.sources.serp import _ENGEDETT_LIMIT, _limit_ertek
+        engedett = {str(e) for e in _ENGEDETT_LIMIT} | {"all"}
+        for maradek in range(0, 121):
+            assert _limit_ertek(maradek) in engedett, \
+                f"maradek={maradek} -> {_limit_ertek(maradek)!r} (nem engedett)"
+
+    def test_a_keretbe_belefero_LEGNAGYOBBAT_kerjuk(self):
+        from leadgen.sources.serp import _limit_ertek
+        assert _limit_ertek(40) == "40"
+        assert _limit_ertek(39) == "30"
+        assert _limit_ertek(20) == "20"
+        assert _limit_ertek(19) == "10"
+
+    def test_a_keret_alja_alatt_is_ervenyes_erteket_adunk(self):
+        """A keret tullepese legfeljebb nehany talalat -- egy HTTP 400 viszont
+        az EGESZ lanclepest elviszi."""
+        from leadgen.sources.serp import _limit_ertek
+        assert _limit_ertek(0) == "10"
+        assert _limit_ertek(3) == "10"
+
+    def test_a_payload_is_engedett_erteket_ad(self):
+        """A `_limit_ertek` onmagaban keves: a payload tenylegesen hasznalja is."""
+        from leadgen import engines
+        from leadgen.sources import serp
+        from leadgen.sources.gyujtes import Lekerdezes
+
+        forras = serp._forras(engines.ALL_ENGINES["ops_lookalike"])
+        engedett = {str(e) for e in serp._ENGEDETT_LIMIT} | {"all"}
+        for maradek in (40, 37, 19, 13, 3, 0):
+            payload = forras.payload(Lekerdezes("teszt", ""), maradek)
+            assert payload["limit"] in engedett, \
+                f"maradek={maradek} -> limit={payload['limit']!r}"
