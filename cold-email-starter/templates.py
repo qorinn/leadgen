@@ -41,19 +41,48 @@ from __future__ import annotations
 import config
 
 
+# A megszolitas VEGERE felkialtojel kerul, tehat a nevrol le kell vagni a sajat
+# zaro irasjelet -- kulonben ".!" lesz belole:
+#
+#     "Illés Holding Zrt."  ->  "Tisztelt Illés Holding Zrt.!"    ROSSZ
+#                           ->  "Tisztelt Illés Holding Zrt!"     jo
+#
+# ⚠️ CSAK A VEGEROL VAGUNK, es csak irasjelet. A nev BELSEJEBEN allo pont a
+# nev resze ("Kft. Bt." tipusu osszetett nevek, "e.on", "H.M. Kft"), es a
+# levágása elrontana a nevet.
+_ZARO_IRASJEL = ".,;:!?-–—·•"
+
+
+def _trim_zaro_irasjel(szoveg: str) -> str:
+    """A zaro irasjelek levagasa a megszolitashoz.
+
+    ⚠️ CIKLUSBAN, ES FELVALTVA szokozt es irasjelet vagunk. Egyetlen
+    `rstrip(irasjelek)` nem eleg: ha szokoz all koztuk ("Ceg Kft. - "), a
+    kotojel levagasa utan a szokoznel MEGALL, es a pont bent marad --
+    "Tisztelt Ceg Kft.!" lenne belole.
+
+    Ha a nev CSAK irasjelbol allna, ures sztringet ad -- a hivo ilyenkor a
+    semleges megszolitasra esik vissza, nem ir ki "Tisztelt !"-t.
+    """
+    ki = (szoveg or "").rstrip()
+    while ki and ki[-1] in _ZARO_IRASJEL:
+        ki = ki[:-1].rstrip()
+    return ki
+
+
 def _greeting(lead: dict) -> str:
     """Formalis megszolitas. Ha nincs biztos nev, NE hagyj "[Nev]" placeholdert.
 
     Valos incidens: egy sablonbol nyers "Kedves [Nev]!" ment ki, mert a nev
     csak a kep-alairasban volt. Inkabb semleges megszolitas.
     """
-    name = (lead.get("contact_name") or "").strip()
-    company = (lead.get("company") or "").strip()
+    name = _trim_zaro_irasjel(lead.get("contact_name") or "")
+    company = _trim_zaro_irasjel(lead.get("company") or "")
     if name:
         return f"Kedves {name}!"
     if company:
-        return f"Tisztelt {company} Csapata!"
-    return "Üdvözlet!"
+        return f"Tisztelt {company}!"
+    return "Tisztelt címzett!"
 
 
 def _greeting_informal(lead: dict) -> str:
@@ -65,7 +94,9 @@ def _greeting_informal(lead: dict) -> str:
     name = (lead.get("contact_name") or "").strip()
     if name:
         first = name.split()[-1] if "," not in name else name.split(",")[0]
-        return f"Szia {first}!"
+        first = _trim_zaro_irasjel(first)
+        if first:
+            return f"Szia {first}!"
     return "Sziasztok!"
 
 
