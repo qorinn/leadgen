@@ -589,6 +589,25 @@ visszafordíthatatlan címke `other` lesz; (3) a `--dry` az alapértelmezett
 munkamódszer. A `not_now` és az `auto_reply` **nem** suppression, hanem
 cooldown (90 / 14 nap) — ezeket soha ne told át a visszafordíthatatlanok közé.
 
+**⚠️ ÚJ TÁBLA = `enable row level security`, KIVÉTEL NÉLKÜL.** A Supabase
+2026-09-06-án riasztott: három táblán (`step_health`, `apify_runs`,
+`lookalike_seeds`) nem volt bekapcsolva az RLS, az `anon` szerepnek viszont
+SELECT/INSERT/UPDATE/DELETE/**TRUNCATE** joga volt rájuk. Az anon kulcs
+szándékosan publikus — a projekt URL-jével bárki olvashatta és **törölhette**
+volna ezeket a sorokat.
+
+A hiba **néma** volt: a `db migrate` lefutott, a rendszer működött, a tesztek
+zöldek voltak. A 006-os migráció minden *akkor létező* táblára bekapcsolta az
+RLS-t, a 007/010/012 követte a mintát — a 015/018/019 nem, és semmi nem
+emlékeztetett rá.
+
+Ezt most **három teszt** őrzi ([tests/test_rls.py](tests/test_rls.py)): minden
+public táblán van-e RLS; nincs-e olyan policy, ami az `anon`nak adna jogot
+(egy `using (true)` visszanyitná a lyukat, és a Supabase riasztása **nem
+szólna**, mert az csak a bekapcsolt RLS-t nézi); és hogy a **migrációs
+forrásban** minden `create table` mellett ott van-e az `enable row level
+security` — ez utóbbi egy friss klónon, üres adatbázison is fog.
+
 **A leiratkozás linken keresztül megy, és a link nem ír a küldő fájljaiba.**
 A `contacts.unsub_token` a címhez tartozik (nem a kampányhoz), tehát egy régi
 levélben lévő link egy év múlva is működik. A weboldal két `security definer`
