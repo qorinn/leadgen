@@ -369,6 +369,54 @@ lenne.
 
 ---
 
+### C5. Automatikus válasz az érdeklődőknek — ELHALASZTVA, NYITOTT KÉRDÉSSEL
+
+**Állapot: nincs megépítve** (2026-09-10). A felhasználó kérdésére:
+**a rendszerben jelenleg NINCS auto-reply.** Semmi nem válaszol magától egy
+bejövő levélre. Ami levelet küld:
+
+| Ki | Kinek | Ki indítja |
+|---|---|---|
+| `sender.py --live` | a leadeknek | **ember** |
+| `preview.py --send-to` | magadnak, minta | ember |
+| `alerts.py` | **a saját címedre** | a napi lánc |
+
+A `classify.py` `auto_reply` címkéje **nem küldés**, hanem besorolás a bejövő
+„házon kívül vagyok" válaszokra (14 nap cooldown).
+
+**A felvetés:** ha valaha lesz automatikus válasz, akkor **kizárólag az
+`interested` besorolásra**, és **3 nap után**.
+
+**⚠️ NYITOTT KÉRDÉS — ezt tisztázni kell, mielőtt bárki nekiáll.** A „3 nap
+után" kétféleképp értelmezhető, és a kettő teljesen mást jelent:
+
+1. **Biztonsági háló:** ha a *felhasználó* 3 napon belül nem válaszolt egy
+   érdeklődőnek, a rendszer küld egy rövid „megkaptam, hamarosan jelentkezem"
+   üzenetet. Ennek van értelme — az érdeklődő ne érezze, hogy elveszett.
+   A rendszer már **riaszt is** erre (`unanswered_interested`), tehát ez
+   annak az eszkalációja lenne.
+2. **Késleltetett válasz:** a rendszer 3 nappal az érdeklődés után válaszol.
+   Ennek nincs értelme — érdeklődésre 24 órán belül kell reagálni, és a
+   `HOGYAN-HASZNALD.md` is ezt írja.
+
+Az 1. olvasat a valószínű, de ez **kimondott döntést igényel**, mert
+átlépi a rendszer legerősebb határát: eddig **levelet csak ember küld**.
+
+**A felhasználó felvetése a címekről — igen, valós, de kezelve van.** A
+válasz gyakran más címről érkezik, mint amire írtunk (`info@ceg.hu` →
+`nev@ceg.hu`). Ez két külön kérdés:
+
+- **kinek válaszolnánk:** annak a címnek, amelyik írt. Ez egyszerű, a
+  bejövő levél feladója adja.
+- **melyik céghez tartozik:** ez volt a valódi probléma, és **2026-09-10-én
+  megoldódott** — a `classify._kovetkezmeny` domain szerint is keres, ha az
+  e-mail nem talál. Enélkül hét `not_now` válaszból négy elveszett.
+
+**Mikor éri meg:** ha az érdeklődők száma akkora lesz, hogy a 24 órás
+kézi válasz nem tartható. Jelenleg 2 érdeklődő van összesen.
+
+---
+
 ### C4. Cég-specifikus személyre szabás a lookalike kampányban — ELHALASZTVA
 
 **Állapot: szándékosan elhalasztva** (2026-09-08, felhasználói döntés):
