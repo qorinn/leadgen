@@ -163,3 +163,34 @@ class TestCooldown:
             "nincs domain-visszaeses -- a mas cimrol jott valasz elveszne"
         assert "blocklist.is_platform" in forras, \
             "a gmail.com-rol jott valasz minden gmailes ceget eltalalna"
+
+    def test_a_UI_CIMKE_a_konstansbol_jon(self):
+        """⚠️ ELES HIBA (2026-09-10): a cooldown 90-rol 365 napra valtozott,
+        de a felulet tovabbra is "90 nap cooldown"-t irt -- a szam be volt
+        drotozva a cimke SZOVEGEBE (`report._REPLY_LABEL`).
+
+        A felhasznalo a badge-en vette eszre. Ez ugyanaz a hiba-osztaly, mint
+        a frontendbe drotozott uzleti lista, csak egy szinttel beljebb: a
+        Python "egy igazsag" ugyan, de KET helyen allt. Nem dob hibat, es a
+        felulet magabiztosan mutatja a regi szamot.
+        """
+        from leadgen import classify, report
+
+        for kulcs in ("not_now", "auto_reply"):
+            napok = classify._COOLDOWN_NAPOK[kulcs]
+            assert f"{napok} nap" in report._REPLY_LABEL[kulcs], (
+                f"a(z) {kulcs!r} cimkeje nem a konstansbol szamol: "
+                f"{report._REPLY_LABEL[kulcs]!r}")
+
+    def test_a_meta_vegpont_is_a_frisset_adja(self):
+        """A felulet a `/api/meta`-bol veszi a cimket -- a lancnak vegig
+        egy forrasbol kell taplalkoznia."""
+        from fastapi.testclient import TestClient
+
+        from leadgen import classify
+        from webui.api.main import app
+
+        adat = TestClient(app).get("/api/meta").json()
+        cimkek = {o["kulcs"]: o["cimke"] for o in adat["valasz_osztalyok"]}
+        napok = classify._COOLDOWN_NAPOK["not_now"]
+        assert f"{napok} nap" in cimkek["not_now"]

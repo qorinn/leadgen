@@ -732,6 +732,15 @@ kettő — **a 3. levél szövege szándékosan bent maradt**, hogy a
 visszakapcsolás egy sor legyen, és a már kiküldött harmadik levelek nyoma
 értelmezhető maradjon.
 
+**A felületen látszó napszám a konstansból jön, nem a címke szövegéből.**
+Éles hiba (2026-09-10): a cooldown 90-ről 365 napra változott, de a felület
+tovább írta a *„90 nap cooldown"*-t, mert a szám bele volt drótozva a
+`report._REPLY_LABEL` szövegébe. **Ugyanaz a hibaosztály, mint a frontendbe
+drótozott üzleti lista, csak egy szinttel beljebb:** a Python „egy igazság"
+ugyan, de két helyen állt. Nem dob hibát, és a felület magabiztosan mutatja a
+régi számot — a felhasználó vette észre a badge-en. Tesztsor őrzi, hogy a
+címke a `classify._COOLDOWN_NAPOK`-ból számoljon.
+
 **A `not_now` cooldown 365 nap, de SZÁNDÉKOSAN cooldown maradt, nem
 suppression** (felhasználói döntés, 2026-09-10). Az `auto_reply` marad 14 nap:
 az nem elutasítás, hanem időzítési pech.

@@ -505,11 +505,26 @@ def daily(statuses: dict[str, int] | None = None) -> int:
 _REPLY_ORDER = ("interested", "other", "not_now", "auto_reply",
                 "negative", "unsubscribe")
 
+# ⚠️ A NAPOK SZAMA A KONSTANSBOL JON, NEM A SZOVEGBE IRVA.
+#
+# ELES HIBA (2026-09-10): a `not_now` cooldown 90-rol 365 napra valtozott, de
+# a felulet tovabbra is "90 nap cooldown"-t irt -- a szam ide be volt drotozva
+# a cimke szovegebe. A felhasznalo a badge-en vette eszre.
+#
+# Ez ugyanaz a hiba-osztaly, mint a frontend-be drotozott uzleti lista, csak
+# egy szinttel beljebb: a Python "egy igazsag" ugyan, de KET helyen allt.
+# Nem dob hibat, es a felulet magabiztosan mutatja a regi szamot.
+def _cooldown_cimke(alap: str, kulcs: str) -> str:
+    from .classify import _COOLDOWN_NAPOK
+    napok = _COOLDOWN_NAPOK.get(kulcs)
+    return f"{alap} ({napok} nap cooldown)" if napok else alap
+
+
 _REPLY_LABEL = {
     "interested": "ERDEKLODIK -- valaszolj neki",
     "other": "bizonytalan -- nezd at",
-    "not_now": "most nem aktualis (90 nap cooldown)",
-    "auto_reply": "automatikus valasz (14 nap cooldown)",
+    "not_now": _cooldown_cimke("most nem aktualis", "not_now"),
+    "auto_reply": _cooldown_cimke("automatikus valasz", "auto_reply"),
     "negative": "elutasitas -> tiltolistan",
     "unsubscribe": "leiratkozas -> tiltolistan (domain szinten)",
 }
