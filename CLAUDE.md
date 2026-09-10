@@ -707,6 +707,43 @@ működik az email út. Ezért az `alerts._emailben()` **soha nem dob kivételt*
 hanem a hibaszöveget adja vissza, ami maga is bekerül a naplóba. A sorrend
 kötött: fájl → DB → email.
 
+**A ramp csak akkor értékelt, ha valaki elindította — és emiatt három tiszta
+nap elveszett.** Mérve 2026-09-10-én: a felhasználó 09-07/08/09-én küldött
+(23, 30, 30 levél, nulla bounce), a napi keret mégis 15 volt és a
+`clean_days` 0, mert az esti `deliverability.py` 09-05 óta nem futott. **Néma
+hiba:** a levelek kimentek, a riport helyes volt, csak a keret nem nőtt.
+Azóta a `limits.ramp_bepotlas()` végigértékeli a kihagyott napokat a
+`sent.csv` / `bounces.csv` / `rejects.csv` alapján, és a napi lánc `ramp`
+lépése futtatja. **Csak LEZÁRT napot értékel (tegnapig)** — a mai nap még
+változhat (a küldési ablak 17:00-ig tart, a bounce-ok később érkeznek). A
+lépés a `guards` UTÁN van, mert az frissíti a bounce-adatot.
+
+**Egy „tiszta nap" nem azt jelenti, hogy kiküldted a maximumot.** Bármelyik
+nap tiszta, amikor `sent > 0` és a bounce/reject nem lépte át a küszöböt. Ezt
+gyakran félreértik.
+
+**A `templates.LADDER` 2026-09-10 óta tényleg vezérel.** Addig deklaratív
+volt (ezt a CLAUDE.md korábban is jelezte), és a `build_plan` bedrótozva
+ismerte a fokokat — aki a LADDER-t rövidítette, azt hitte, kevesebb levél
+megy ki, közben semmi nem változott. A `sender._kovetkezo_fok()` most a
+LADDER-ből olvassa a sorrendet és a napokat; a sablon pozíció szerint
+párosul. Ezért maradhat a `CAMPAIGNS`-ben három sablon akkor is, ha a létra
+kettő — **a 3. levél szövege szándékosan bent maradt**, hogy a
+visszakapcsolás egy sor legyen, és a már kiküldött harmadik levelek nyoma
+értelmezhető maradjon.
+
+**A `not_now` cooldown 365 nap, de SZÁNDÉKOSAN cooldown maradt, nem
+suppression** (felhasználói döntés, 2026-09-10). Az `auto_reply` marad 14 nap:
+az nem elutasítás, hanem időzítési pech.
+
+**A válasz gyakran MÁS CÍMRŐL érkezik, mint amire írtunk.** Mérve: hét
+`not_now` válaszból **négy** így esett ki (`info@ceg.hu`-ra írtunk,
+`nev@ceg.hu` válaszolt), és azok a cégek **cooldown nélkül maradtak** — vagyis
+a döntés rájuk nem érvényesült. A `classify._kovetkezmeny` ezért domain
+szerint is keres, ha az e-mail nem talál. A `blocklist.is_platform` gátja itt
+load-bearing: nélküle egy `gmail.com`-ról jött válasz minden gmailes céget
+eltalálna.
+
 **A `deliverability.py` fixen nullát adott át a rampnak.** Emiatt a
 `REJECT_RATE_ALERT` küszöb **soha nem sült el**, és a ramp csak a
 visszapattanásokból tanult — nem látta, ha a Google *elutasítja* a küldést. A

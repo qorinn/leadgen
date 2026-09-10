@@ -61,16 +61,73 @@ def send_delay() -> float:
     return random.uniform(config.MIN_DELAY_SECS, config.MAX_DELAY_SECS)
 
 
-def evaluate_ramp(sent: int, bounces: int, rejects: int) -> dict:
+def ramp_bepotlas(riport_fv, verbose: bool = True) -> dict:
+    """A KIHAGYOTT napok ertekelese, az utolso ertekeles ota TEGNAPIG.
+
+    !! MIERT KELL -- ELES ESET (2026-09-10): a felhasznalo harom egymast
+    koveto napon kuldott (09-07, 08, 09), a ramp megis 15-on allt es a
+    `clean_days` 0 volt. Az ok: az `evaluate_ramp` CSAK akkor fut, ha valaki
+    lefuttatja a `deliverability.py`-t, es az utolso futas 09-05 volt. A
+    harom tiszta nap egyszeruen ELVESZETT -- a ramp nem tud visszamenoleg
+    ertekelni.
+
+    Ez nema hiba: a rendszer mukodik, a levelek kimennek, csak a keret nem
+    no. Semmi nem jelzi, azon kivul, hogy a szam nem valtozik.
+
+    !! CSAK LEZART NAPOT ERTEKELUNK (tegnapig). A mai nap meg valtozhat: a
+    kuldesi ablak 17:00-ig tart, es a bounce-ok is kesobb erkeznek. Egy
+    felig kesz nap "tiszta"-kent beszamitva hamis biztonsagot adna.
+
+    A `riport_fv(nap)` a `deliverability.daily_report` -- parameterkent
+    kapjuk, hogy a `limits` ne fuggjon a `deliverability`-tol (az importalja
+    a `limits`-et, tehat forditva korkoros lenne).
+    """
+    state = _load_state()
+    utolso = state.get("last_eval")
+    tegnap = datetime.date.fromisoformat(store.today()) - datetime.timedelta(days=1)
+
+    if not utolso:
+        # Meg soha nem ertekeltunk: csak a tegnapi nappal kezdunk, nem
+        # gorgetjuk vegig a teljes tortenetet.
+        kezd = tegnap
+    else:
+        kezd = datetime.date.fromisoformat(utolso) + datetime.timedelta(days=1)
+
+    nap = kezd
+    ertekelt = 0
+    while nap <= tegnap:
+        rep = riport_fv(nap.isoformat())
+        # Az `evaluate_ramp` a `last_eval`-t nezi, ezert napot adunk at neki.
+        evaluate_ramp(sent=rep["sent"], bounces=rep["bounces_reputation"],
+                      rejects=rep["rejects"], nap=nap.isoformat())
+        if rep["sent"]:
+            ertekelt += 1
+            if verbose:
+                print(f"  {nap}: {rep['sent']} level, "
+                      f"bounce={rep['bounces_reputation']}, reject={rep['rejects']}")
+        nap += datetime.timedelta(days=1)
+
+    state = _load_state()
+    if verbose:
+        if ertekelt:
+            print(f"\n  {ertekelt} kuldesi nap beszamitva. "
+                  f"Keret/fiok: {state.get('cap')} (tiszta napok: {state.get('clean_days')})")
+        else:
+            print("  Nincs bepotolando kuldesi nap.")
+    return state
+
+
+def evaluate_ramp(sent: int, bounces: int, rejects: int,
+                  nap: str | None = None) -> dict:
     """Napi egyszer futtasd (a kuldesi ablak zarasa utan).
 
     Emel, ha RAMP_STEP_DAYS egymast koveto tiszta nap volt.
     Azonnal visszavesz, ha a bounce vagy a reject atlepi a kuszobot.
     """
     state = _load_state()
-    today = store.today()
+    today = nap or store.today()
     if state.get("last_eval") == today:
-        return state  # ma mar ertekeltunk
+        return state  # ezt a napot mar ertekeltuk
 
     bounce_rate = (bounces / sent) if sent else 0.0
     # A KET NEVEZO SZANDEKOSAN KULONBOZIK:

@@ -30,6 +30,34 @@ import templates
 import verify
 
 
+# A LETRA A `templates.LADDER`-BOL JON, NEM BEDROTOZVA.
+#
+# !! EZ 2026-09-10-IG NEM IGY VOLT, es a CLAUDE.md kulon jelezte is: "a
+# `templates.LADDER` konstans jelenleg deklarativ: a `build_plan` nem
+# olvassa". A ket hely igy csendben szetcsuszhatott -- aki a LADDER-t
+# roviditette, azt hitte, kevesebb level megy ki, kozben semmi nem valtozott.
+#
+# A LADDER a SORRENDET es a NAPOKAT adja; a sablon a kampanybol jon
+# (`templates.for_campaign`), es POZICIO szerint parosul a letra fokahoz.
+# Ezert maradhat a `CAMPAIGNS`-ben harom sablon akkor is, ha a letra ketto.
+_LETRA = [(nev, nap) for nev, nap, _ in templates.LADDER]
+
+
+def _kovetkezo_fok(stage: str):
+    """`(index, nev, hany_nap)` vagy None, ha ez volt az utolso fok.
+
+    A None NEM hiba: azt jelenti, hogy a lead vegigment a sorozaton.
+    """
+    nevek = [n for n, _ in _LETRA]
+    if stage not in nevek:
+        return None
+    i = nevek.index(stage) + 1
+    if i >= len(_LETRA):
+        return None
+    nev, nap = _LETRA[i]
+    return i, nev, nap
+
+
 def _stage_of(email_addr: str, sent_rows: list[dict]) -> tuple[str | None, datetime.date | None]:
     """Melyik fokon all ez a cim, es mikor ment ki az EREDETI cold?"""
     rows = [r for r in sent_rows if (r.get("email") or "").lower() == email_addr]
@@ -74,19 +102,20 @@ def build_plan(limit: int) -> list[tuple[dict, str, callable]]:
 
         # A sablonkeszlet a lead `campaign` mezojebol jon (a scraper irja ki).
         # Ismeretlen/ures ertek eseten az alapertelmezett kampanyra esik vissza.
-        cold_tpl, fu1_tpl, fu2_tpl = templates.for_campaign(lead.get("campaign"))
+        sablonok = templates.for_campaign(lead.get("campaign"))
 
         if stage is None:
-            fresh.append((lead, "cold", cold_tpl))
+            fresh.append((lead, _LETRA[0][0], sablonok[0]))
             continue
         if stage == "done" or original_date is None:
             continue
 
-        age = (today - original_date).days
-        if stage == "cold" and age >= config.FU1_DELAY_DAYS:
-            followups.append((lead, "follow_up_1", fu1_tpl))
-        elif stage == "follow_up_1" and age >= config.FU2_DELAY_DAYS:
-            followups.append((lead, "follow_up_2", fu2_tpl))
+        kovetkezo = _kovetkezo_fok(stage)
+        if kovetkezo is None:
+            continue                      # ez volt az utolso fok a letran
+        index, nev, nap = kovetkezo
+        if (today - original_date).days >= nap:
+            followups.append((lead, nev, sablonok[index]))
 
     return (followups + fresh)[:limit]
 

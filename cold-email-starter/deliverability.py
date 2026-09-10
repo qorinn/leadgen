@@ -35,6 +35,8 @@ KET HIBA, AMIT MI ELKOVETTUNK, ES ITT MAR JAVITVA VAN:
 from __future__ import annotations
 
 import config
+import sys
+
 import limits
 import store
 
@@ -42,8 +44,14 @@ import store
 LIST_HYGIENE_REASONS = {"soft_bounce"}
 
 
-def daily_report() -> dict:
-    today = store.today()
+def daily_report(nap: str | None = None) -> dict:
+    """Egy nap kezbesitesi kepe. `nap` nelkul a MAI.
+
+    A `nap` parameter a ramp BEPOTLASAHOZ kell (`limits.ramp_bepotlas`): a
+    kihagyott napokat is ki kell tudni ertekelni, es minden adat megvan
+    hozza a `sent.csv` / `bounces.csv` / `rejects.csv` fajlokban.
+    """
+    today = nap or store.today()
 
     sent_today = [r for r in store.sent_rows() if (r.get("ts") or "").startswith(today)]
     recipients_today = {(r.get("email") or "").lower() for r in sent_today}
@@ -63,7 +71,9 @@ def daily_report() -> dict:
     # Az elutasitasok a KULDES pillanataban keletkeznek, tehat a ts mindig a
     # valodi esemeny ideje -- itt nincs a bounce-nal latott "hatralek"
     # problema, es nem kell a mai cimzettekhez szurni.
-    rejects = store.rejects_today_count()
+    rejects = (store.rejects_today_count() if nap is None
+               else sum(1 for r in store.reject_rows()
+                        if (r.get("ts") or "").startswith(today)))
     # A nevezo a MEGKISERELT kuldes, nem a sikeres: 20 kiserletbol 20
     # elutasitas 100%, nem osztas-nullaval. A `sent` onmagaban csak a
     # sikereseket szamolja, tehat pont a legrosszabb esetben lenne 0.
@@ -84,6 +94,20 @@ def daily_report() -> dict:
 
 def main() -> int:
     store.init_all()
+
+    # !! `--ramp-only`: CSAK a ramp bepotlasa, riport es IMAP nelkul.
+    #
+    # Ezt hivja a napi lanc. A teljes `deliverability.py` az esti futasban a
+    # helye (a kuldesi ablak zarasa utan), de a RAMP nem varhat ra: eles eset
+    # (2026-09-10) szerint harom tiszta kuldesi nap veszett el, mert az esti
+    # futtatas elmaradt, es a ramp csak akkor ertekel, ha valaki elinditja.
+    #
+    # A bepotlas CSAK LEZART napot ertekel (tegnapig), tehat reggel is
+    # biztonsagos: a mai nap meg valtozhat.
+    if "--ramp-only" in sys.argv:
+        limits.ramp_bepotlas(daily_report)
+        return 0
+
     rep = daily_report()
 
     bounce_alert = rep["reputation_bounce_rate"] >= config.BOUNCE_RATE_ALERT

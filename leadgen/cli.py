@@ -92,6 +92,18 @@ def _cmd_guards(_args: argparse.Namespace) -> int:
     return kod
 
 
+def _cmd_ramp(_args: argparse.Namespace) -> int:
+    """A napi keret ujraertekelese a kihagyott napokra is. NEM KULD."""
+    from . import send as send_modul
+    kod, kimenet = send_modul.ramp_futtat()
+    if kimenet:
+        print(kimenet)
+    if kod != 0:
+        print(f"\n  A ramp-ertekeles hibara futott (exit {kod}).")
+        print("  Ez nem allitja meg a lancot: a keret a mai erteken marad.")
+    return kod
+
+
 def _cmd_feedback(_args: argparse.Namespace) -> int:
     """Onalloan is futtathato -- pl. ha latsz egy valaszt a postafiokban,
     es azonnal at akarod vezetni a DB-be."""
@@ -615,6 +627,11 @@ def build_parser() -> argparse.ArgumentParser:
     gd = sub.add_parser("guards", help="valaszok/leiratkozasok/bounce-ok a postafiokbol "
                                        "a kuldo CSV-ibe (NEM kuld)")
     gd.set_defaults(func=_cmd_guards)
+
+    sub.add_parser(
+        "ramp",
+        help="a napi keret ujraertekelese (INGYENES, nem kuld es nem nyit IMAP-ot)"
+    ).set_defaults(func=_cmd_ramp)
 
     fb = sub.add_parser("feedback", help="a kuldo CSV-inek beolvasasa a DB-be")
     fb.set_defaults(func=_cmd_feedback)

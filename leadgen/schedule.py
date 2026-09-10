@@ -266,6 +266,24 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # Invariansok #2). Itt a guards csak elorehozza a felismerest.
         Lepes("guards", ["guards"],
               "valaszok/leiratkozasok/bounce-ok a postafiokbol (NEM kuld)"),
+        # ⚠️ A GUARDS UTAN KELL: az frissiti a `bounces.csv`-t, amibol a ramp
+        # szamol. Elotte futva a tegnapi bounce-ok egy resze meg hianyozna,
+        # es egy rossz napot "tisztanak" vennenk.
+        #
+        # MIERT VAN EGYALTALAN A LANCBAN (eles eset, 2026-09-10): a ramp
+        # eddig CSAK akkor ertekelt, ha valaki lefuttatta az esti
+        # `deliverability.py`-t. A felhasznalo harom egymast koveto napon
+        # kuldott (09-07/08/09), a napi keret megis 15-on allt, mert az esti
+        # futtatas elmaradt -- es a harom tiszta nap ELVESZETT, mert a ramp
+        # nem tudott visszamenoleg ertekelni. Nema hiba: a rendszer mukodott,
+        # csak a keret nem nott, es semmi nem jelezte.
+        #
+        # ⚠️ CSAK LEZART NAPOT ERTEKEL (tegnapig). A mai nap meg valtozhat:
+        # a kuldesi ablak 17:00-ig tart, es a bounce-ok is kesobb erkeznek.
+        # Ezert biztonsagos reggel futtatni, es ezert marad az ESTI
+        # `deliverability.py` a napi RIPORT helye.
+        Lepes("ramp", ["ramp"],
+              "a napi keret ujraertekelese a lezart napokra (INGYENES)"),
         # ⚠️ AZ EXPORT ELE KELL, ES CSAK IDE.
         #
         # Az ops_pain lead ERTEKE maga az allashirdetes: azt allitjuk, hogy

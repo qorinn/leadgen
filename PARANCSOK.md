@@ -58,6 +58,7 @@ mutatja, hogy fogy a sor:
 > A **Napi lánc** oldal (`./leadgen.sh ui` → bal menü) élőben mutatja, hol
 > tart a lánc, és melyik lépés futott hibára. A lépéslista magától bővül.
 
+| `ramp` | **ingyenes** — a napi keret újraértékelése a lezárt napokra (nem küld, nem nyit IMAP-ot) |
 | `pozicio-cimek` | a hirdetés-címek levélbe illeszthető alakja (AI, a **címre** gyorsítótárazva) |
 | `fix-names` | **ingyenes** — a Google találat címéből származó cégnevek javítása a már letöltött oldalból |
 | `fix-names --dry` | megmutatja, mit írna át |

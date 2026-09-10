@@ -36,7 +36,7 @@ import json
 import math
 from dataclasses import dataclass, field
 
-from . import config, db, llm, pricing, prompts
+from . import blocklist, config, db, llm, pricing, prompts
 from .normalize import email_domain
 
 # Ez alatt a modell sajat bizonytalansaga miatt NEM hajtunk vegre
@@ -50,7 +50,18 @@ _MIN_CONFIDENCE = 0.70
 # egy tevesen `interested` pedig csak annyi, hogy ranezel.
 _VISSZAFORDITHATATLAN = ("unsubscribe", "negative")
 
-_COOLDOWN_NAPOK = {"not_now": 90, "auto_reply": 14}
+# ⚠️ A `not_now` 2026-09-10 ota 365 nap (felhasznaloi dontes). Indok: het
+# ilyen valasz utan a felhasznalo ugy latta, egyiket sem erdemes fel even
+# belul ujra megkeresni.
+#
+# SZANDEKOSAN MARAD COOLDOWN, NEM LESZ SUPPRESSION. Egy ev mulva a helyzetuk
+# mas lehet (uj vezeto, uj projekt, elfogyott a sajat kapacitas), es a
+# megorzo leadmodell szerint a visszafordithatatlan tiltas csak leiratkozas,
+# negativ valasz, hard bounce, meglevo ugyfel es kezi tiltas lehet.
+#
+# AZ `auto_reply` MARAD 14 NAP. Az nem elutasitas, hanem idozitesi pech
+# (szabadsag, out-of-office) -- azt hosszu tiltasra tenni tevedes lenne.
+_COOLDOWN_NAPOK = {"not_now": 365, "auto_reply": 14}
 
 
 @dataclass
@@ -59,6 +70,7 @@ class ClassifyStats:
     hiba: int = 0
     bizalmi_kapu: int = 0          # visszafordithatatlanbol `other` lett
     ismeretlen_cim: int = 0        # nincs ilyen kapcsolat a DB-ben
+    domain_parositas: int = 0      # mas cimrol valaszolt, domain szerint talalt
     cimkek: dict[str, int] = field(default_factory=dict)
     erdeklodok: list[dict] = field(default_factory=list)
     konyv: pricing.Konyveles = field(default_factory=pricing.Konyveles)
@@ -123,6 +135,29 @@ def _kovetkezmeny(cur, cimke: str, email: str, stats: ClassifyStats) -> None:
     """A cimke atvezetese a cegre. A `contacts` a kapocs email -> ceg."""
     cur.execute("select id, company_id from contacts where email = %s", (email,))
     contact = cur.fetchone()
+
+    if contact is None:
+        # ⚠️ DOMAIN-VISSZAESES. A valasz gyakran MAS CIMROL erkezik, mint
+        # amire irtunk: az `info@ceg.hu`-ra kuldott levelre a `nev@ceg.hu`
+        # valaszol. Merve (2026-09-10): het `not_now` valaszbol NEGY igy
+        # esett ki, es azok a cegek COOLDOWN NELKUL maradtak -- vagyis a
+        # "ne irjunk nekik egy evig" dontes rajuk nem ervenyesult volna.
+        #
+        # A domain-egyezes itt biztonsagos: a cegkulcs amugy is a
+        # normalizalt domain, es egy ceges levelezorendszerben a domain a
+        # cegre mutat. Szemelyes szolgaltatonal (gmail.com) ez nem allna --
+        # azokat a `blocklist` platformkent kizarja, tehat ide nem jutnak el.
+        domain = (email.split("@")[-1] or "").strip().lower()
+        if domain and not blocklist.is_platform(domain):
+            cur.execute(
+                """select ct.id, ct.company_id from contacts ct
+                     join companies c on c.id = ct.company_id
+                    where c.normalized_domain = %s
+                    order by ct.created_at limit 1""", (domain,))
+            contact = cur.fetchone()
+            if contact is not None:
+                stats.domain_parositas += 1
+
     if contact is None:
         # Kezzel felvett cim, torolt ceg, vagy sajat teszt-level. Nem hiba:
         # a besorolas megmarad, csak nincs kire alkalmazni.
@@ -292,6 +327,10 @@ def _riport(stats: ClassifyStats, dry: bool) -> None:
         print(f"\n  {stats.bizalmi_kapu} esetben a bizalmi kapu lepett kozbe: a modell")
         print(f"  visszafordithatatlan cimket javasolt {_MIN_CONFIDENCE} alatti")
         print("  bizonyossaggal, ezert 'other' lett. Nezd at oket.")
+
+    if stats.domain_parositas:
+        print(f"\n  {stats.domain_parositas} valasz MAS CIMROL erkezett, mint amire irtunk")
+        print("  (pl. info@ceg.hu -> nev@ceg.hu). A ceget domain szerint talaltuk meg.")
 
     if stats.ismeretlen_cim:
         print(f"\n  {stats.ismeretlen_cim} valasz olyan cimrol jott, ami nincs a DB-ben")

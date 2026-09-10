@@ -701,8 +701,22 @@ cold, follow_up_1, follow_up_2 = CAMPAIGNS[DEFAULT_CAMPAIGN]
 
 # A letra sorrendje. Uj fokot ide vegy fel, es allitsd be a napokat a
 # config.py-ban. Minden fok az EREDETI cold datumatol szamit.
+#
+# !! A HARMADIK LEVEL 2026-09-10 OTA NEM MEGY KI (felhasznaloi dontes).
+#
+# A SZOVEGE SZANDEKOSAN BENT MARAD (`follow_up_2`, `CAMPAIGNS`): a
+# visszakapcsolas igy egyetlen sor, es a mar KIKULDOTT harmadik levelek
+# nyoma sem valik ertelmezhetetlenne. A `sender._stage_of` ugyanis a
+# `sent.csv` `template` mezoibol vezeti le a fokot, es tovabbra is
+# felismeri a `follow_up_2`-t -- aki mar megkapta, "done" marad.
+#
+# AKI MOST FOLYAMATBAN VAN:
+#   cold fokon        -> kap meg egy follow_up_1-et, aztan vege
+#   follow_up_1 fokon -> nem kap tobbet (nincs kovetkezo fok a letran)
+#   follow_up_2 fokon -> mar eddig is "done" volt
+#
+# Ez tehat NEM igenyel adatmigraciot: a letra rovidulese magatol hat.
 LADDER = [
     ("cold", 0, cold),
     ("follow_up_1", config.FU1_DELAY_DAYS, follow_up_1),
-    ("follow_up_2", config.FU2_DELAY_DAYS, follow_up_2),
 ]

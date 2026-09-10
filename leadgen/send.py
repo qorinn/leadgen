@@ -356,6 +356,30 @@ def kontakt_csere(regi_email: str, uj_email: str) -> CsereEredmeny:
     return CsereEredmeny(ok=True)
 
 
+def ramp_futtat() -> tuple[int, str]:
+    """A ramp bepotlasa a SAJAT interpreteren. (kod, kimenet)
+
+    MIERT KELL EZ A SCRAPER-OLDALON: a ramp csak akkor ertekelt, ha valaki
+    lefuttatta a `deliverability.py`-t. Eles eset (2026-09-10): a felhasznalo
+    harom egymast koveto napon kuldott, a napi keret megis 15-on allt, mert
+    az esti futtatas elmaradt. A harom tiszta nap ELVESZETT -- a ramp nem
+    tudott visszamenoleg ertekelni.
+
+    EZ NEM KULD SEMMIT, ES NEM NYIT IMAP-OT. A `sent.csv` / `bounces.csv` /
+    `rejects.csv` fajlokbol szamol, es CSAK LEZART napot ertekel (tegnapig).
+    Ezert kerulhet be a napi lancba anelkul, hogy a "`--live`-ot ember
+    inditja" szabaly serulne.
+    """
+    try:
+        proc = subprocess.run(
+            ["python3", "deliverability.py", "--ramp-only"],
+            cwd=config.SENDER_DIR, capture_output=True, text=True,
+            timeout=120)
+    except Exception as exc:  # noqa: BLE001
+        return 1, f"a ramp-ertekeles nem indult el: {type(exc).__name__}: {exc}"
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
 def guards_futtat() -> tuple[int, str]:
     """A kuldo vedelmi kore (`guards.py`) a SAJAT interpreteren. (kod, kimenet)
 
