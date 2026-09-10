@@ -281,6 +281,14 @@ Ez azért van, mert a kulcsszó gyakran ügyfél-referenciából vagy blogcikkb�
 nem a cég saját szolgáltatás-listájából — és egy jó lead elvesztése drágább, mint
 egy félrement levél.
 
+**Van kampány, ahol a személyre szabás nem dísz, hanem FELTÉTEL.** Az
+`EngineDef.personalization_kotelezo` mező (deklaratív, nem elágazás a közös
+kódban): ha igaz, a `run_qualify` a mondat nélküli leadet `review`-ba teszi,
+nem `ready`-be. Az `ops_lookalike`-nál ez azért kell, mert ott az iparági
+mondat **az egyetlen relevancia-jel** — nélküle a levél teljesen generikus
+hideg email. Mérve az élesítés napján (2026-09-10): 33 `ready` leadből 13 így
+állt, mind egy korábbi kézi tesztkeresésből.
+
 **Vázlat sablonnal nem mehet ki levél: `contract.APPROVED_CAMPAIGNS` a kapu.**
 Az agent VÁZLAT sablonokat tesz a `templates.py`-ba (`dead_dev`, `ops_pain`),
 amiket a felhasználónak át kell írnia — de az exportot ez korábban nem

@@ -188,6 +188,17 @@ class EngineDef:
     maps_searches: tuple[MapsSearch, ...] = ()
     base_score: int = 20     # signal_score alapertek, ha bekerul
     enabled: bool = True
+    # ⚠️ HA IGAZ, SZEMELYRE SZABAS NELKUL NEM MEHET KI LEVEL.
+    #
+    # A legtobb kampanynal a sablon tartalek-mondata bőven eleg: az `ops_pain`
+    # level a hirdetesre hivatkozik, az `agency_partner` a szolgaltatasaikra.
+    # Az `ops_lookalike`-nal viszont az IPARAGI MONDAT AZ EGYETLEN
+    # relevancia-jel -- nelkule a level teljesen generikus hideg email, ami
+    # semmit nem mond a cimzett szakmajarol.
+    #
+    # Merve (2026-09-10): 33 `ready` leadbol 13 igy allt. A felhasznalo
+    # dontese, hogy azok ne menjenek ki, hanem emberi atnezesre varjanak.
+    personalization_kotelezo: bool = False
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -486,6 +497,7 @@ OPS_LOOKALIKE = EngineDef(
     campaign="ops_lookalike",
     best_offer="webapp",
     base_score=25,          # gyengebb jel, mint az ops_pain 40-e
+    personalization_kotelezo=True,
     # BEKAPCSOLVA 2026-09-08, KIFEJEZETTEN GYUJTESRE. A felhasznaloi dontes
     # szo szerint: "az enginet bekapcsolhatod, hogy holnap mar scrapeljen,
     # gyujtson, es lassuk, ha hibara fut - a kuldesbe meg nem kell hozzaadni

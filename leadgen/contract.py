@@ -82,6 +82,16 @@ APPROVED_CAMPAIGNS = {
     # sablont (cold / follow_up_1 / follow_up_2), es a `preview.py` a
     # renderelt levelekkel ellenorizve lett.
     "ops_pain",
+    # Elesitve 2026-09-10: a felhasznalo atirta a `lookalike_cold` szoveget
+    # (az ajanlat-bekezdest es a zaro kerdest), es a kampany minositese,
+    # iparagi mondata es kapcsolat-gyujtese mar mukodott.
+    #
+    # ⚠️ AMI ITT MAS, MINT A TOBBI KAMPANYNAL: ez az EGYETLEN, ami nem
+    # bizonyitekbol indul -- a fajdalom egy MASIK ceg allashirdetesebol
+    # szarmazo feltetelezes. A vedelem ezert nem a groundingban van, hanem
+    # a sablon szovegeben (altalanos ervenyu megfigyeles, sosem allitas a
+    # cimzettrol) es abban, hogy iparagi mondat nelkuli lead nem megy ki.
+    "ops_lookalike",
     # "dead_dev",   <- a szoveg atirasa utan
 }
 

@@ -612,9 +612,9 @@ def lookalike_cold(lead: dict) -> dict:
 
 {_personalization(lead, "Sok kis- és középvállalatnál látom, hogy a napi koordináció — ki mikor hová megy, melyik munka hol tart, mi maradt el — táblázatban, e-mailben és telefonon fut egyszerre.")}
 
-Egyedi belső rendszereket fejlesztek vállalkozásoknak, pontosan az ilyen, több helyen vezetett folyamatok kiváltására. Általában egyetlen folyamattal kezdünk, azzal, ami a legtöbb időt viszi.
+Egyedi belső rendszereket fejlesztek leginkább kis- és középvállalatoknak, pontosan az ilyen kézi, több helyen vezetett folyamatok kiváltására.
 
-Önöknél mi az, ami a legtöbb kézi munkát adja?
+Nagyjából mennyi idő megy el naponta ezekre a feladatokra?
 
 {_unsubscribe(magazo=True)}
 

@@ -92,11 +92,27 @@ class TestEloszures:
 class TestBiztonsag:
     """A feltetelezes celoz, NEM allit."""
 
-    def test_a_lookalike_kampany_NINCS_jovahagyva(self):
-        """⚠️ Ez a forras nem bizonyitekbol indul: a fajdalom egy MASIK ceg
-        hirdetesebol szarmazo feltetelezes. Amig a felhasznalo nem irta meg
-        es nem hagyta jova a sablont, level NEM mehet ki."""
-        assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS
+    def test_szemelyre_szabas_NELKUL_nem_megy_ki_level(self):
+        """⚠️ EZ A KAMPANY LEGFONTOSABB VEDELME AZ ELESITES OTA.
+
+        Ez a forras nem bizonyitekbol indul: a fajdalom egy MASIK ceg
+        hirdetesebol szarmazo feltetelezes. Az IPARAGI MONDAT az EGYETLEN
+        relevancia-jel -- nelkule a level teljesen generikus hideg email.
+
+        Merve az elesites napjan (2026-09-10): 33 `ready` leadbol 13 igy
+        allt. A felhasznalo dontese, hogy azok emberi atnezesre varjanak.
+        """
+        assert engines.ALL_ENGINES["ops_lookalike"].personalization_kotelezo
+
+    def test_a_szabaly_a_qualify_ban_ervenyesul(self):
+        import inspect
+
+        from leadgen import pipeline
+
+        forras = inspect.getsource(pipeline.run_qualify)
+        assert "personalization_kotelezo" in forras
+        assert "'review'" in forras.split("personalization_kotelezo")[1][:600], \
+            "a mondat nelkuli lead nem `review`-ba kerul"
 
     def test_az_enabled_NEM_a_kuldes_kapuja(self):
         """⚠️ A LEGKONNYEBB FELREERTES EBBEN A MODULBAN.
@@ -111,9 +127,20 @@ class TestBiztonsag:
         kulon a ketto FUGGETLENSEGET.
         """
         e = engines.ALL_ENGINES["ops_lookalike"]
-        assert e.enabled is True, "az engine gyujtesre be van kapcsolva"
-        assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS, \
-            "az engine bekapcsolasa NEM jelenti a kampany jovahagyasat"
+        assert e.enabled is True
+        # A ketto KULON mechanizmus. 2026-09-10-ig az engine be volt
+        # kapcsolva, a kampany megsem volt jovahagyva -- ez bizonyitotta a
+        # fuggetlenseget. Most mindketto igaz, ezert a kapu HELYET rogzitjuk:
+        # a kuldest az APPROVED_CAMPAIGNS dönti el, nem az `enabled`.
+        import inspect
+
+        from leadgen import export
+
+        forras = inspect.getsource(export)
+        assert "APPROVED_CAMPAIGNS" in forras, \
+            "az export nem a jovahagyott kampanyokra szur"
+        assert "enabled" not in forras, \
+            "az export az `enabled`-et hasznalja kapukent -- az NEM az"
 
     def test_a_lookalike_nem_hasznalja_az_ops_pain_kampanyt(self):
         """Az ops_pain sablonjai az ALLASHIRDETESRE hivatkoznak. Ezeknek a
@@ -172,11 +199,15 @@ class TestBiztonsag:
                     f"a {fv.__name__} allitast tesz a cimzettrol ({minta!r}) -- "
                     "errol a cegrol semmit nem tudunk")
 
-    def test_a_sablon_meg_NINCS_jovahagyva(self):
-        """A sablon letezese NEM jovahagyas. A kapu az, hogy EMBER ATNEZTE:
-        a vazlatot a felhasznalonak at kell irnia, majd `preview.py`-val
-        ellenorizni, es csak utana kerulhet az APPROVED_CAMPAIGNS-be."""
-        assert "ops_lookalike" not in contract.APPROVED_CAMPAIGNS
+    def test_a_kampany_jovahagyva_ES_van_sajat_sablonja(self):
+        """A ketto EGYUTT kell. Jovahagyott kampany sablon nelkul csendben
+        az `agency_partner` TEGEZO levelere esne vissza."""
+        from pathlib import Path
+
+        assert "ops_lookalike" in contract.APPROVED_CAMPAIGNS
+        src = (Path(__file__).resolve().parent.parent / "cold-email-starter"
+               / "templates.py").read_text(encoding="utf-8")
+        assert '"ops_lookalike"' in src
 
     def test_gyengebb_jel_mint_az_ops_pain(self):
         """Egy feltetelezes nem er annyit, mint egy idezet."""

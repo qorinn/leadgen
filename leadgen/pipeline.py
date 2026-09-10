@@ -549,6 +549,27 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
             continue
 
         mondat = engine.personalization(q, raw)
+
+        # ⚠️ VAN KAMPANY, AHOL A SZEMELYRE SZABAS NEM DISZ, HANEM FELTETEL.
+        # Az `ops_lookalike`-nal az iparagi mondat AZ EGYETLEN relevancia-jel:
+        # nelkule a level teljesen generikus hideg email. Ilyenkor NEM megy
+        # `ready`-be, hanem emberi dontesre var.
+        if engine.personalization_kotelezo and not mondat.strip():
+            with db.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """update companies set status = 'review',
+                                            signal_summary = %s,
+                                            status_note = %s
+                        where id = %s""",
+                    (f"{engine.label} | talalt kulcsszavak: {', '.join(q.hits[:5])}"[:300],
+                     "ATNEZENDO -- nincs szemelyre szabas, altalanos level menne ki",
+                     row["id"]))
+                labels.set_label(cur, row["id"], "personalization_missing",
+                                 {"campaign": engine.campaign,
+                                  "note": "a kampany megkoveteli a szemelyre szabast"})
+            stats["atnezendo"] = stats.get("atnezendo", 0) + 1
+            continue
+
         with db.connect() as conn, conn.cursor() as cur:
             cur.execute(
                 """

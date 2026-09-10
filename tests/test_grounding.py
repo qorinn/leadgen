@@ -205,10 +205,12 @@ class TestSablonKapu:
         vagyis kimondott dontes, nem egy `contract.py` sor mellekhatasa.
 
         Az `ops_pain` 2026-09-07-en kerult be, miutan a felhasznalo mind a
-        harom sablonjat atirta.
+        harom sablonjat atirta. Az `ops_lookalike` 2026-09-10-en, miutan a
+        felhasznalo atirta a `lookalike_cold` szoveget.
         """
         from leadgen.contract import APPROVED_CAMPAIGNS
-        assert APPROVED_CAMPAIGNS == {"agency_partner", "ops_pain"}, (
+        assert APPROVED_CAMPAIGNS == {"agency_partner", "ops_pain",
+                                     "ops_lookalike"}, (
             "valtozott a jovahagyott kampanyok halmaza -- ha ez szandekos, "
             "irdd at ITT is, hogy a valtozas kimondott dontes legyen")
         assert "dead_dev" not in APPROVED_CAMPAIGNS, (
