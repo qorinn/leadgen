@@ -442,3 +442,53 @@ class TestLimitErtek:
             payload = forras.payload(Lekerdezes("teszt", ""), maradek)
             assert payload["limit"] in engedett, \
                 f"maradek={maradek} -> limit={payload['limit']!r}"
+
+
+class TestNyitomondat:
+    """A nyitomondat SZO SZERINT a level elso bekezdese lesz."""
+
+    @pytest.mark.parametrize("mondat", [
+        "Több autószerviznél láttam már, hogy a munkafelvétel több csatornán zajlik.",
+        "Több fuvarozó cégnél láttam már, hogy a sofőrök elérése nehézkes.",
+    ])
+    def test_a_kert_szerkezetet_elfogadjuk(self, mondat):
+        from leadgen import lookalike
+        assert lookalike._ervenyes_mondat(mondat)
+
+    @pytest.mark.parametrize("mondat", [
+        # ⚠️ ALLITAS A CIMZETTROL -- pontosan az, amit ez a kampany nem tehet
+        # meg, mert semmit nem tud rola.
+        "Önöknél gyakran táblázatban megy a koordináció.",
+        "Az Ön cégénél a munkalapok kezelése kézi.",
+        "A cégüknél több rendszerben zajlik az adminisztráció.",
+        # Rossz szerkezet
+        "A fuvarozó cégeknél gyakran táblázatban megy a koordináció.",
+        "Több autószerviz. Nincs benne a kotelezo fordulat.",
+        "",
+    ])
+    def test_a_rossz_szerkezetet_elvetjuk(self, mondat):
+        from leadgen import lookalike
+        assert not lookalike._ervenyes_mondat(mondat)
+
+    def test_a_mondat_frissites_NEM_nyul_a_keresesekhez(self):
+        """⚠️ EZ A TESZT PENZT OR. A `source_runs` dedup a KIFEJEZES
+        SZOVEGERE kulcsol -- egy elmozdult kifejezes uj keresesnek latszana,
+        es ujra kifizetnenk gyakorlatilag ugyanazokat a cegeket. Ezert van
+        kulon fuggveny a mondatra, es nem a teljes mag ujraszamolasa."""
+        import inspect
+
+        from leadgen import lookalike
+
+        forras = inspect.getsource(lookalike.mondatok_frissitese)
+        # A fuggveny EGYETLEN irasa a `problema` mezot allitja.
+        irasok = [sor for sor in forras.splitlines()
+                  if "db.execute" in sor or "update lookalike_seeds" in sor]
+        assert any("update lookalike_seeds set problema" in sor for sor in irasok)
+        assert not any("keresesek" in sor for sor in irasok), \
+            "a mondat-frissites a keresokifejezeseket is atirja"
+
+    def test_a_lancban_a_magkeszites_UTAN_van(self):
+        from leadgen import schedule
+
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("lookalike-seeds") < nevek.index("lookalike-mondatok")

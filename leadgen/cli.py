@@ -283,6 +283,9 @@ def _cmd_lookalike(args: argparse.Namespace) -> int:
     if args.lookalike_cmd == "seeds":
         lookalike.magok_keszitese(limit=args.limit, dry=args.dry,
                                   ujraszamol=args.ujraszamol)
+    elif args.lookalike_cmd == "mondatok":
+        lookalike.mondatok_frissitese(limit=args.limit, dry=args.dry,
+                                      ujra=args.ujra)
     else:
         lookalike.magok_riport()
     return 0
@@ -791,6 +794,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="a MAR MEGLEVO magokat is ujraszamolja (kimondott "
                          "dontes: az elmozdulo kifejezesek ujrafizetest okoznak)")
     ls.set_defaults(func=_cmd_lookalike)
+    lm = la_sub.add_parser(
+        "mondatok",
+        help="a nyitomondatok frissitese (a keresokifejezesekhez NEM nyul)")
+    lm.add_argument("--limit", type=int, default=100)
+    lm.add_argument("--dry", action="store_true", help="nem ir DB-be")
+    lm.add_argument("--ujra", action="store_true",
+                    help="a MAR helyes formaju mondatokat is ujragenerálja")
+    lm.set_defaults(func=_cmd_lookalike)
+
     la_sub.add_parser("list", help="mi all keszen").set_defaults(
         func=_cmd_lookalike)
     la.set_defaults(func=_cmd_lookalike, lookalike_cmd=None)

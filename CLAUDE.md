@@ -298,6 +298,25 @@ nem volt email címük. Az `enrich` után kiment volna, jóváhagyás nélkül.
 **Új kampány élesítése: szöveg átírása → `preview.py` → felvétel az
 `APPROVED_CAMPAIGNS`-ba.** Tesztsor őrzi, hogy a vázlatok ne legyenek benne.
 
+**A lookalike nyitómondat KÖTÖTT szerkezetű, és ez nem stílus-kérdés.**
+Felhasználói döntés (2026-09-10): *„Több &lt;iparág, helyesen ragozva&gt; láttam
+már, hogy …"*. A keret azért ez, mert **általános érvényű megfigyelés az
+iparágról, nem állítás a címzettről** — róla ugyanis semmit nem tudunk. A
+`lookalike._ervenyes_mondat()` ellenőrzi is: a *„Önöknél…"*, *„az Ön
+cégénél…"* alakokat elveti.
+
+**A ragozást AI végzi, nem szabály.** „autószerviz**nél**", „fuvarozó
+cég**nél**", „cukrászdá**nál**" — ez géppel törékeny (ugyanaz a lecke, mint a
+`_nevelo`-nél), az AI viszont helyesen csinálja.
+
+**⚠️ A mondat frissítése KÜLÖN függvény, és soha nem a teljes mag
+újraszámolása.** A `mondatok_frissitese()` csak a `problema` mezőt írja; a
+`magok_keszitese --ujraszamol` a **keresőkifejezéseket is** újraírná, azok
+pedig elmozdulnának — a `source_runs` dedup a kifejezés *szövegére* kulcsol,
+tehát egy elmozdult kifejezés új keresésnek látszana, és **újra kifizetnénk
+gyakorlatilag ugyanazokat a cégeket**. Tesztsor őrzi, hogy a mondat-frissítés
+ne nyúljon a keresésekhez.
+
 **A lookalike iparági mondat a keresőkifejezésen keresztül talál a céghez.**
 A `lookalike_seeds.problema` iparáganként egy mondatot tárol; a cég és a mag
 közti kapcsolat a `sources.raw_signal._ingest_context.term` mezőn át áll össze

@@ -683,10 +683,23 @@ A "kkv" mezo: a bemeneti ceg kis- vagy kozepvallalkozas-e. Ha nagyvallalat
 vagy allami/erdekkepviseleti szervezet, akkor false -- a hasonlo cegek is
 azok lennenek, es nem ok a celkozonseg.
 
-A "problema_altalanos" ⚠️ NEM ALLITAS EGY KONKRET CEGROL. Ugy fogalmazd meg,
-hogy az iparag egeszere jellemzo tendenciat irjon le. Rossz: "Onoknel kezzel
-megy a diszpecselés." Jo: "A fuvarozo cegeknel a jaratok es soforok
-osszehangolasa gyakran tablazatban es telefonon zajlik."
+A "problema_altalanos" A LEVEL NYITOMONDATA LESZ, SZO SZERINT. Ezert kotott
+a szerkezete -- felhasznaloi dontes, 2026-09-10:
+
+    "Több <iparag, HELYESEN RAGOZVA> láttam már, hogy <megfigyeles>."
+
+Peldak a ragozasra: "Több autószerviznél láttam már", "Több fuvarozó cégnél
+láttam már", "Több cukrászdánál láttam már", "Több biztonsági szolgáltatónál
+láttam már".
+
+⚠️ EZ NEM ALLITAS A CIMZETTROL. Az iparag egeszerol beszel, a cimzett maga
+donti el, hogy ra igaz-e. TILOS: "Onoknel...", "az On cegenel...".
+
+TOVABBI SZABALYOK A MONDATRA:
+- EGY mondat, legfeljebb 30 szo
+- NE nevezz meg megoldast (rendszer, felulet, automatizalas mint ajanlat):
+  azt a level kovetkezo bekezdese mondja ki
+- ne legyen benne szam, arbevetel vagy letszam
 """
 
 
@@ -751,3 +764,40 @@ végén, nincs magyarázat.
 
 def pozicio_cim_user(cim: str) -> str:
     return f"Hirdetés címe: {cim}"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LOOKALIKE NYITOMONDAT -- kulon prompt a CELZOTT ujrageneralashoz
+# ═══════════════════════════════════════════════════════════════════════════
+# A `LOOKALIKE_SEED_SYSTEM` egy teljes magot ad (iparag + keresesek + mondat).
+# Ez a prompt CSAK a mondatot -- azert kell kulon, mert a keresokifejezesek
+# ujrageneralasa penzbe kerulne: a `source_runs` dedup a kifejezes SZOVEGERE
+# kulcsol, es egy elmozdult kifejezes uj keresesnek latszana.
+
+LOOKALIKE_MONDAT_SYSTEM = """\
+Egy hideg uzleti email NYITOMONDATAT irod meg magyarul, egyetlen mondatban.
+
+A bemenet egy IPARAG es egy abban jellemzo mukodesi problema.
+
+A MONDAT KOTELEZO SZERKEZETE:
+
+    "Több <iparag megnevezese, HELYESEN RAGOZVA> láttam már, hogy <megfigyelés>."
+
+Peldak a ragozasra: "Több autószerviznél láttam már", "Több fuvarozó cégnél
+láttam már", "Több cukrászdánál láttam már", "Több biztonsági szolgáltatónál
+láttam már".
+
+⚠️ EZ NEM ALLITAS A CIMZETTROL. Az iparag egeszerol beszel, es a cimzett maga
+donti el, hogy ra igaz-e. TILOS: "Onoknel...", "az On cegenel...",
+"az Onok ceget...".
+
+SZABALYOK:
+- EGY mondat, legfeljebb 30 szo
+- NE nevezz meg megoldast (rendszer, felulet, automatizalas mint ajanlat):
+  azt a level kovetkezo bekezdese mondja ki
+- ne legyen benne szam, arbevetel vagy letszam
+- ne ismeteld a "kis- es kozepvallalat" kifejezest: a level kovetkezo
+  bekezdese mar tartalmazza, es harom sorral lejjebb ket helyen allna
+
+A VALASZ CSAK a mondat. Semmi mas: nincs idezojel, nincs magyarazat.
+"""

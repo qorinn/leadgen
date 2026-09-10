@@ -607,10 +607,12 @@ def lookalike_cold(lead: dict) -> dict:
     ⚠️ A tartalek-mondat SZANDEKOSAN altalanos ervenyu ("sok cegnel"), nem
     allitas a cimzettrol. Ez a mondat megy ki mindaddig, amig a
     `personalization` AI-mondat el nem keszul.
+
+    # {_personalization(lead, "Több kis- és középvállalatnál láttam már, hogy gyakran olyan feladatok viszik el a napot, amelyek könnyen rendszerbe vihetők, vagy automatizálhatók és nincs szükség kézi feldolgozásra.")}
     """
     body = f"""{_greeting(lead)}
 
-{_personalization(lead, "Sok kis- és középvállalatnál látom, hogy a napi koordináció — ki mikor hová megy, melyik munka hol tart, mi maradt el — táblázatban, e-mailben és telefonon fut egyszerre.")}
+{_personalization(lead, "Több kis- és középvállalatnál láttam már, hogy a napi feladatok közé gyakran ismétlődő folyamatok vagy egyszerűen automatizálható lépések is bekerülnek.")}
 
 Egyedi belső rendszereket fejlesztek leginkább kis- és középvállalatoknak, pontosan az ilyen kézi, több helyen vezetett folyamatok kiváltására.
 
@@ -619,7 +621,7 @@ Nagyjából mennyi idő megy el naponta ezekre a feladatokra?
 {_unsubscribe(magazo=True)}
 
 {_signature()}"""
-    return {"subject": "Ami még táblázatban megy", "body": body,
+    return {"subject": "Munkafolyamatok szoftveres támogatása", "body": body,
             "template": "cold"}
 
 

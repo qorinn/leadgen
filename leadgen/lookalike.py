@@ -19,7 +19,7 @@ fejlecet.
 """
 from __future__ import annotations
 
-from . import config, db, llm, prompts
+from . import config, db, llm, pricing, prompts
 
 # Ennel bizonytalanabb iparag-besorolasbol nem keresunk. A rossz besorolas
 # nem "kicsit rosszabb" talalatokat ad, hanem TELJESEN mas iparagot -- es
@@ -198,6 +198,108 @@ def _elutasitas_rogzitese(r: dict, iparag: str, bizonyossag: float,
                     indok = excluded.indok,
                     updated_at = now()
     """, (r["company_id"], r["pain"], iparag or None, bizonyossag, model, indok))
+
+
+# A nyitomondat KOTOTT szerkezete. A `_ervenyes_mondat` ezt ellenorzi.
+_MONDAT_ELEJE = "Több "
+_MONDAT_KOZEPE = "láttam már"
+
+
+def _ervenyes_mondat(mondat: str) -> bool:
+    """A modell a KERT szerkezetet adta-e vissza?
+
+    ⚠️ MIERT ELLENORIZZUK: ez a mondat SZO SZERINT a level elso bekezdese
+    lesz. Ha a modell elteveszti a format (pl. "Onoknel gyakran..."), az
+    ALLITAS lesz a cimzettrol -- pontosan az, amit ez a kampany nem tehet
+    meg, mert semmit nem tud rola.
+    """
+    m = " ".join((mondat or "").split())
+    if not m.startswith(_MONDAT_ELEJE) or _MONDAT_KOZEPE not in m:
+        return False
+    if len(m.split()) > 32:
+        return False
+    # A cimzettre mutato alakok tiltottak.
+    lapos = m.lower()
+    return not any(t in lapos for t in ("önöknél", "onoknel", "az ön ", "az on ",
+                                        "az önök", "cégüknél", "ceguknel"))
+
+
+def mondatok_frissitese(limit: int = 100, dry: bool = False,
+                        verbose: bool = True, ujra: bool = False) -> dict:
+    """CSAK a nyitomondatot (`problema`) generalja ujra, a MEGLEVO magokra.
+
+    ⚠️ A KERESOKIFEJEZESEKHEZ NEM NYUL, ES EZ A LENYEG. A teljes
+    ujraszamolas (`magok_keszitese --ujraszamol`) a `keresesek` mezot is
+    ujrairna, azok pedig elmozdulnanak -- a `source_runs` dedup a KIFEJEZES
+    SZOVEGERE kulcsol, tehat egy elmozdult kifejezes uj keresesnek latszana,
+    es UJRA KIFIZETNENK gyakorlatilag ugyanazokat a cegeket.
+
+    Ez a fuggveny ezert celzott: a mondat valtozik, a kereses marad.
+    """
+    stats = {"vizsgalt": 0, "frissitve": 0, "elvetve": 0, "hiba": 0}
+    konyv = pricing.Konyveles()
+    # ⚠️ AMI MAR AZ UJ FORMABAN VAN, AZT KIHAGYJUK. E nelkul minden futas
+    # ujra kifizetne az OSSZES mag mondatat -- a `--ujra` kapcsolo teszi
+    # kimondott dontesse, ha megis kell.
+    szures = "" if ujra else f"""
+       and coalesce(problema, '') not like '{_MONDAT_ELEJE}%%{_MONDAT_KOZEPE}%%'
+    """
+    rows = db.query(f"""
+        select id, iparag, problema, pain from lookalike_seeds
+         where aktiv and coalesce(iparag, '') <> ''
+           {szures}
+         order by created_at limit %s
+    """, (limit,))
+    if not rows:
+        if verbose:
+            print("  Nincs aktiv mag.")
+        return stats
+
+    model = config.LLM_BULK_MODEL
+    if verbose:
+        print(f"{len(rows)} mag nyitomondatanak frissitese (modell: {model})"
+              + ("   [SZARAZ -- nem irok]" if dry else ""))
+
+    for r in rows:
+        stats["vizsgalt"] += 1
+        user = (f"Iparag: {r['iparag']}\n"
+                f"Jellemzo problema: {r['problema'] or r['pain'] or ''}")
+        try:
+            # 1000, nem 300: a reasoning-modellek (gpt-5.6-*) a BELSO
+            # gondolkodasra is a KIMENETI keretbol fogyasztanak. Merve
+            # (2026-09-10): 300-zal 39-bol 5 valasz csonka lett. Ugyanaz a
+            # csapda, amit a `score._personalization` mar dokumental. A
+            # magasabb plafon nem kerul semmibe -- csak a TENYLEG hasznalt
+            # token szamlazodik.
+            res = llm.bulk(prompts.LOOKALIKE_MONDAT_SYSTEM, user, max_tokens=1000)
+            konyv.add_result(res)
+        except llm.LLMConfigError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            stats["hiba"] += 1
+            if verbose:
+                print(f"  HIBA {str(r['iparag'])[:30]}: {str(exc)[:50]}")
+            continue
+
+        mondat = " ".join((res.text or "").split()).strip().strip('"')
+        if not _ervenyes_mondat(mondat):
+            stats["elvetve"] += 1
+            if verbose:
+                print(f"  ⚠ elvetve [{str(r['iparag'])[:26]}]: {mondat[:60]}")
+            continue
+
+        if verbose:
+            print(f"  ✅ {str(r['iparag'])[:30]:<32} {mondat[:64]}")
+        stats["frissitve"] += 1
+        if not dry:
+            db.execute("update lookalike_seeds set problema = %s, updated_at = now() "
+                       " where id = %s", (mondat, r["id"]))
+
+    if verbose:
+        print(f"\n  vizsgalt={stats['vizsgalt']}  frissitve={stats['frissitve']}  "
+              f"elvetve={stats['elvetve']}  hiba={stats['hiba']}")
+        konyv.riport("TOKENEK ES KOLTSEG (ez a futas)")
+    return stats
 
 
 def keresesek(limit: int = 0) -> list[str]:

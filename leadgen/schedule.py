@@ -247,6 +247,19 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # dontes, mert az elmozdulo kifejezesek ujrafizetest okoznanak).
         Lepes("lookalike-seeds", ["lookalike", "seeds", "--limit", "20"],
               "uj keresokifejezesek a mai fajdalmakbol (AI, olcso)"),
+        # ⚠️ A MAG-KESZITES UTAN, ES CSAK A HIANYZOKRA. A nyitomondat SZO
+        # SZERINT a level elso bekezdese lesz, kotott szerkezetben ("Több
+        # <iparag> láttam már, hogy..."). Ha a modell elteveszti a format, ez
+        # a lepes javitja -- a mar helyes mondatokat kihagyja, tehat
+        # gyakorlatilag ingyen fut.
+        #
+        # KULON LEPES, ES NEM A `seeds` RESZE: az ujrageneralas ott a
+        # KERESOKIFEJEZESEKET is ujrairna, azok pedig elmozdulnanak. A
+        # `source_runs` dedup a kifejezes SZOVEGERE kulcsol, tehat egy
+        # elmozdult kifejezes uj keresesnek latszana, es ujra kifizetnenk
+        # gyakorlatilag ugyanazokat a cegeket.
+        Lepes("lookalike-mondatok", ["lookalike", "mondatok", "--limit", "30"],
+              "a hianyzo nyitomondatok potlasa (AI, olcso)"),
         Lepes("webshop", ["webshop-growth", "--limit", "50"],
               "8.3: dobozos webshop platform felismerese"),
         # A GUARDS A FEEDBACK ELE KELL. A guards IRJA a `bounces.csv`-t es a

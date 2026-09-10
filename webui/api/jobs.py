@@ -240,6 +240,12 @@ KATALOGUS: tuple[Parancs, ...] = (
         ("pozicio-cimek",), (_LIMIT,),
     ),
     Parancs(
+        "lookalike-mondatok", "Nyitomondatok potlasa",
+        "A hianyzo vagy rossz formaju nyitomondatok ujrageneralasa. A "
+        "keresokifejezesekhez NEM nyul (azok elmozdulasa ujrafizetest okozna).",
+        ("lookalike", "mondatok"), (_LIMIT,),
+    ),
+    Parancs(
         "lookalike-seeds", "Keresokifejezesek keszitese",
         "A mai fajdalmakbol iparag + Google-keresesek (AI, olcso).",
         ("lookalike", "seeds"), (_LIMIT,),
@@ -282,6 +288,7 @@ LANC_LEPES_JOB_KULCS = {
     "ingest-lookalike": "ingest-lookalike",
     "potlas-lookalike": "ingest-potlas-lookalike",
     "lookalike-seeds": "lookalike-seeds",
+    "lookalike-mondatok": "lookalike-mondatok",
     "qualify-lookalike": "qualify-lookalike",
     "pozicio-cimek": "pozicio-cimek",
     "ramp": "ramp",
