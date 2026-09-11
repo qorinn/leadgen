@@ -32,16 +32,150 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import blocklist, db, labels, normalize, storage
+from dataclasses import dataclass
+from typing import Callable
+
+from .. import blocklist, config, db, labels, normalize, storage
 from ..engines import EngineDef
 from . import apify, gyujtes
 
-# A MAR BEKOTOTT, OLCSO actor. A terv (2026-09-04) az `apify/google-search-
-# scraper`-t javasolta ($1.80/1000 oldal), de a `profession.py` domain-
-# feloldasa ota ez a masik mar fut a rendszerben $0.50/1000 aron, ES megadja
-# a `page_number` + `position` mezot -- vagyis mindent tud, amiert a dragabbat
-# valasztottuk volna.
-ACTOR = "scraperlink/google-search-results-serp-scraper"
+# ═══════════════════════════════════════════════════════════════════════════
+#  AZ ACTOR CSEREHETO  --  es ez nem kenyelmi kerdes
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# ⚠️ ELES ESET (2026-09-11): a `scraperlink` actor ingyenes kerete (100
+# kereses) elfogyott, es ettol kezdve MINDEN hivas hibauzenetet adott vissza
+# -- SIKERES futaskent. A lookalike kereses egy csapasra leallt.
+#
+# A felhasznalo jogos kerdese: "mas actornal nem tudjuk, hogy van-e ilyen
+# limit". Pontosan ezert nincs bedrotozva egyetlen actor sem. Ugyanaz a
+# minta, mint a `maps.py` `ACTOROK` tablazataban: a `.env` `SERP_ACTOR`
+# sora dönt, a hivo kod nem valtozik.
+#
+# AMIT TUDUNK A KETTOROL (merve):
+#
+#   apify/google-search-scraper        ~$4.50/1000 kereses   ELSO FELES
+#       Az Apify SAJAT actora. 2026-09-11-en ellenorizve: MUKODIK, nincs
+#       ingyenes-keret kapu. Lassabb (~43 mp vs 10 mp).
+#
+#   scraperlink/google-search-...      ~$0.50/1000 kereses   HARMADIK FELES
+#       Kilencszer olcsobb es negyszer gyorsabb, es a 2026-09-05-i meresen
+#       UGYANAZT a domaint talalta meg. DE: 100 kereses utan a fejleszto
+#       sajat kapuja lezarja, amig a fiok nem fizetos Apify-csomagon van.
+#
+# A VOLUMENUNKON A KOLTSEGKULONBSEG ELHANYAGOLHATO: napi ~15 keresesnel a
+# dragabb actor is ~$2/honap. Egy fizetos Apify-csomag $49/honap.
+
+
+@dataclass(frozen=True)
+class SerpActor:
+    """Egy SERP actor: hogyan hivjuk, es hogyan olvassuk a valaszat."""
+    actor: str
+    # (keresokifejezesek, talalat/kereses) -> payload
+    payload: Callable[[list[str], int], dict[str, Any]]
+    # dataset item-ek -> {keresokifejezes: [nyers talalat, ...]}
+    #
+    # A nyers talalat KOZOS alakra hozva: `url`, `title`, `position`, `_lap`.
+    # Igy a `_kibont`, a `_ceg_e` es a `_ceghez_kapcsol` actor-fuggetlen.
+    szetoszt: Callable[[list[dict[str, Any]]], dict[str, list[dict[str, Any]]]]
+
+
+def _hibat_dob(item: dict[str, Any]) -> None:
+    """⚠️ AZ ACTOR A HIBAT IS "SIKERES" FUTASKENT ADHATJA VISSZA.
+
+    A `scraperlink` a kvota elfogyasa utan `SUCCEEDED` statusszal tert
+    vissza, es a hibauzenetet az ADATBA tette. A kod ezt NULLA TALALATKENT
+    ertelmezte, tehat a kereses sikeresen lekonyvelodott (`source_runs`) --
+    20 keresokifejezes igy veszett volna el veglegesen --, es kozben minden
+    ures futasert fizettunk.
+
+    A "nem tudom" SOHA nem lehet egyenlo a "nincs"-csel.
+    """
+    hiba = (item or {}).get("error")
+    if hiba:
+        raise apify.ApifyError(
+            f"a valasz hibat tartalmaz, nem talalatokat -- {str(hiba)[:200]}")
+
+
+def _scraperlink_szetoszt(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    ki: dict[str, list[dict[str, Any]]] = {}
+    for item in items or []:
+        _hibat_dob(item)
+        term = str((item or {}).get("search_term") or "").strip()
+        if not term:
+            continue
+        try:
+            lap = int(item.get("page_number") or 1)
+        except (TypeError, ValueError):
+            lap = 1
+        for t in (item.get("results") or []):
+            ki.setdefault(term, []).append({
+                "url": t.get("url") or t.get("link") or "",
+                "title": t.get("title") or "",
+                "description": t.get("description") or "",
+                "position": t.get("position") or 0,
+                "_lap": lap,
+            })
+    return ki
+
+
+def _apify_szetoszt(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Az Apify SAJAT actora. A `searchQuery.term` mondja meg, melyik kereses.
+
+    A talalatok a `organicResults` tombben vannak, es a `position` MAR a
+    teljes rangsor (nem laponkent ujrainduló), ezert a `_lap` mindig 1.
+    """
+    ki: dict[str, list[dict[str, Any]]] = {}
+    for item in items or []:
+        _hibat_dob(item)
+        term = str(((item or {}).get("searchQuery") or {}).get("term") or "").strip()
+        if not term:
+            continue
+        for t in (item.get("organicResults") or []):
+            ki.setdefault(term, []).append({
+                "url": t.get("url") or "",
+                "title": t.get("title") or "",
+                "description": t.get("description") or "",
+                "position": t.get("position") or 0,
+                "_lap": 1,
+            })
+    return ki
+
+
+SERP_ACTOROK: dict[str, SerpActor] = {
+    "apify/google-search-scraper": SerpActor(
+        actor="apify/google-search-scraper",
+        payload=lambda terms, darab: {
+            "queries": "\n".join(terms),
+            "countryCode": "hu",
+            "languageCode": "hu",
+            "maxPagesPerQuery": 2,
+            "resultsPerPage": darab,
+        },
+        szetoszt=_apify_szetoszt,
+    ),
+    "scraperlink/google-search-results-serp-scraper": SerpActor(
+        actor="scraperlink/google-search-results-serp-scraper",
+        payload=lambda terms, darab: {
+            "keyword": "\n".join(terms),
+            "limit": _limit_ertek(darab),
+            "country": "HU",
+            "hl": "hu",
+        },
+        szetoszt=_scraperlink_szetoszt,
+    ),
+}
+
+
+def aktiv_actor() -> SerpActor:
+    """A `.env`-ben beallitott actor. Beszedes hiba, ha nincs ilyen."""
+    valasztott = config.SERP_ACTOR
+    if valasztott not in SERP_ACTOROK:
+        elerheto = ", ".join(sorted(SERP_ACTOROK))
+        raise SystemExit(
+            f"HIBA: ismeretlen SERP_ACTOR: {valasztott!r}\n  Elerheto: {elerheto}")
+    return SERP_ACTOROK[valasztott]
+
 
 SOURCE_TYPE = "serp"
 
@@ -74,65 +208,30 @@ def _limit_ertek(maradek: int) -> str:
     return str(jok[-1] if jok else _ENGEDETT_LIMIT[0])
 
 
-def _kibont(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Az actor valaszabol lapos talalat-lista.
+def _rangsorol(talalatok: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """URL szerinti dedup + valodi rangsor-hely, EGY keresesen belul.
 
-    ⚠️ AZ ACTOR MINDENT KETSZER AD VISSZA. Merve (2026-09-08,
-    'autobuszos szemelyszallitas Debrecen'): HAROM dataset item jott vissza --
-    az elso ketto egy-egy Google-oldal (10-10 talalat), a HARMADIK pedig egy
-    OSSZESITO, ami ugyanazt a 20 talalatot megismetli. Kibontas nelkul minden
-    ceg ketszer kerulne feldolgozasra.
+    ⚠️ A `position` LAPONKENT UJRAINDULHAT (a scraperlinknel igy van): a 2.
+    oldal elso talalata `position=1`, pedig a 11. helyezett. A `_lap` mezobol
+    szamoljuk ki a valodi helyet -- e nelkul egy gyenge, 2. oldali talalatot
+    elso helyezettnek hinnenk.
 
-    Nem az osszesito itemet probaljuk felismerni (a kulcsai lapok szamatol
-    fuggenek), hanem URL SZERINT DEDUPALUNK -- ez akkor is helyes marad, ha az
-    actor valasza valtozik.
-
-    A `position` LAPONKENT ujraindul (mindket lapon 1-tol), ezert a valodi
-    rangsor-helyet magunk szamoljuk ki.
+    Ugyanaz az URL tobb lapon is szerepelhet: a LEGJOBB helyezes szamit.
     """
-    # ⚠️ AZ ACTOR A HIBAT IS "SIKERES" FUTASKENT ADJA VISSZA.
-    #
-    # ELES ESET (2026-09-11): az actor ingyenes kerete (100 kereses) elfogyott,
-    # es ettol kezdve MINDEN futas `SUCCEEDED` statusszal ert veget -- a
-    # dataset viszont nem talalatokat tartalmazott, hanem ezt:
-    #
-    #     {"error": "Free tier limit reached (100 searches). An Apify paid
-    #                plan is required to continue: ...", "keyword": "..."}
-    #
-    # A kod ezt "nulla talalat"-kent ertelmezte, tehat:
-    #   - a kereses SIKERESKENT konyvelodott (`source_runs`), vagyis soha
-    #     tobbe nem futott volna le ujra -- 20 keresokifejezes igy veszett el
-    #   - es kozben minden ures futasert FIZETTUNK ($0.0005)
-    #
-    # A "nem tudom" SOHA nem lehet egyenlo a "nincs"-csel -- ugyanaz a
-    # szabaly, mint a `guards`-nal ("guards hiba = nem kuldunk semmit").
-    for item in items or []:
-        hiba = (item or {}).get("error")
-        if hiba:
-            raise apify.ApifyError(
-                f"{ACTOR}: a valasz hibat tartalmaz, nem talalatokat -- "
-                f"{str(hiba)[:200]}")
-
     latott: dict[str, dict[str, Any]] = {}
-    for item in items or []:
+    for t in talalatok or []:
+        url = str(t.get("url") or "").strip()
+        if not url:
+            continue
         try:
-            lap = int(item.get("page_number") or 1)
+            poz = int(t.get("position") or 0)
         except (TypeError, ValueError):
-            lap = 1
-        for t in (item.get("results") or []):
-            url = str(t.get("url") or t.get("link") or "").strip()
-            if not url:
-                continue
-            try:
-                poz = int(t.get("position") or 0)
-            except (TypeError, ValueError):
-                poz = 0
-            rang = (lap - 1) * 10 + poz if poz else 999
-            regi = latott.get(url)
-            # Ugyanaz az URL tobb itemben is szerepel -- a LEGJOBB helyezes
-            # szamit, mert az az igazi Google-rangsor.
-            if regi is None or rang < regi["_rang"]:
-                latott[url] = {**t, "url": url, "_rang": rang, "_lap": lap}
+            poz = 0
+        lap = int(t.get("_lap") or 1)
+        rang = (lap - 1) * 10 + poz if poz else 999
+        regi = latott.get(url)
+        if regi is None or rang < regi["_rang"]:
+            latott[url] = {**t, "url": url, "_rang": rang}
     return sorted(latott.values(), key=lambda r: r["_rang"])
 
 
@@ -242,61 +341,31 @@ def _cegnev(talalat: dict[str, Any], domain: str) -> str:
     return cim or domain
 
 
-def _szetoszt(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """A kotegelt valasz szetbontasa keresesenkent, a `search_term` mezo alapjan.
-
-    ⚠️ ELOSZOR A HIBAT NEZZUK, es az EGESZ kotegre. Ha az actor kvotaja
-    elfogyott, MINDEN item hibauzenetet tartalmaz -- ilyenkor egyetlen
-    kereses sem konyvelheto le sikeresnek.
-    """
-    csoportok: dict[str, list[dict[str, Any]]] = {}
-    for item in items or []:
-        hiba = (item or {}).get("error")
-        if hiba:
-            raise apify.ApifyError(
-                f"{ACTOR}: a valasz hibat tartalmaz, nem talalatokat -- "
-                f"{str(hiba)[:200]}")
-        term = str((item or {}).get("search_term") or "").strip()
-        if term:
-            csoportok.setdefault(term, []).append(item)
-
-    # A `_kibont` vegzi a dedupot es a rangsor-szamitast -- keresesenkent.
-    return {term: _kibont(reszek) for term, reszek in csoportok.items()}
-
-
-def _payload_koteg(lekerdezesek, maradek: int) -> dict[str, Any]:
-    """Minden kereses EGY hivasban: soronkent egy, ahogy az actor keri.
-
-    "Enter one full search query per line. Each line will be treated as a
-    separate search." -- az actor bemeneti leirasa.
-    """
-    return {
-        "keyword": "\n".join(lek.term for lek in lekerdezesek),
-        "limit": _limit_ertek(TALALAT_KERESESENKENT),
-        "country": "HU",
-        "hl": "hu",
-    }
-
-
 def _forras(engine: EngineDef) -> gyujtes.Forras:
+    valasztott = aktiv_actor()
+
+    def _szetoszt(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+        return {term: _rangsorol(reszek)
+                for term, reszek in valasztott.szetoszt(items).items()}
+
     return gyujtes.Forras(
         source_type=SOURCE_TYPE,
-        actor=ACTOR,
-        rokon_actorok=(ACTOR,),
+        actor=valasztott.actor,
+        # ⚠️ MINDEN SERP actor rokon: a dedup kerdese az, hogy "kerestunk mar
+        # erre a kifejezesre", nem az, hogy MELYIK actor kereste. Actorra
+        # szurve egy actorvaltas ujra megvenne az egeszet.
+        rokon_actorok=tuple(sorted(SERP_ACTOROK)),
         id_mezok=("url",),
         url_prefix="serp",
-        payload=lambda lek, maradek: {
-            "keyword": lek.term,
-            "limit": _limit_ertek(min(maradek, TALALAT_KERESESENKENT)),
-            "country": "HU",
-            "hl": "hu",
-        },
-        kibont=_kibont,
+        payload=lambda lek, maradek: valasztott.payload(
+            [lek.term], TALALAT_KERESESENKENT),
+
         # ⚠️ KOTEGELT: minden kereses EGY actor-futasban. Kulon futasokban
         # minden kereses ujra megfizeti az INDITASI idot (merve: 6-18
         # masodperc) -- 88 keresesnel ez ~25 perc pluszt jelentene.
         kotegelt=True,
-        payload_koteg=_payload_koteg,
+        payload_koteg=lambda leks, keret: valasztott.payload(
+            [l.term for l in leks], TALALAT_KERESESENKENT),
         szetoszt=_szetoszt,
         feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(cur, rekord, resz, engine),
     )
@@ -320,7 +389,7 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
              "kihagyva": 0, "kihagyott_kereses": 0, "hatralevo": 0}
 
     futott = set() if force else gyujtes.mar_lefutott(
-        engine.key, (ACTOR,), refresh_days)
+        engine.key, tuple(sorted(SERP_ACTOROK)), refresh_days)
     varo = [k for k in keresesek if (k, "") not in futott]
     stats["kihagyott_kereses"] = len(keresesek) - len(varo)
 

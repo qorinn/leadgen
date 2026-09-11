@@ -822,6 +822,35 @@ A DB-ben jelenleg **0 cégnek van adószáma**, ezért a pénzügyi import
 párosítása `company_id → adószám → domain` sorrendben megy; **cégnév szerint
 szándékosan soha**, mert egy téves névegyezés rossz céghez írna árbevételt.
 
+**A SERP actor is cserélhető — és ez nem elméleti óvatosság volt.** Éles eset
+(2026-09-11): a `scraperlink` actor **ingyenes kerete (100 keresés) elfogyott**,
+és onnantól minden hívás hibaüzenetet adott vissza — **`SUCCEEDED` futásként**.
+A lookalike keresés egy csapásra leállt, és a `resolve-domains` is ugyanezt az
+actort használja.
+
+⚠️ **A hiba „nulla találatnak" látszott**, tehát a keresés sikeresen
+lekönyvelődött (`source_runs`) — 20 keresőkifejezés veszett volna el
+véglegesen —, és közben minden üres futásért fizettünk. A `_hibat_dob()`
+ezért **actoronként** ellenőrzi a választ, és tesztsor megy végig a
+`SERP_ACTOROK` tábla minden elemén: egy új actor felvételekor könnyű
+elfelejteni a hiba-ágat.
+
+**A mért két actor:** az Apify **saját** `apify/google-search-scraper`
+(~$4,50/1000, nincs kapu, lassabb) és a harmadik feles `scraperlink`
+(~$0,50/1000, négyszer gyorsabb, de 100 keresés után zár). A 2026-09-05-i
+mérés szerint **ugyanazt a domaint találták meg**. A mi volumenünkön a
+különbség elhanyagolható: napi ~15 keresésnél a drágább is ~$2/hó, egy
+fizetős Apify-csomag $49/hó.
+
+**Az actorok kötegelve hívhatók: soronként egy keresés.** Külön futásokban
+minden keresés újra megfizeti az indítási időt (mérve: 6-18 mp) — 88 keresés
+így ~25 perc lenne, kötegelve 28 másodperc. ⚠️ A **könyvelés viszont
+lekérdezés-szintű marad**: a `szetoszt` a válasz `search_term` / `searchQuery.term`
+mezője alapján bontja vissza, és minden keresés saját `source_runs` sort kap —
+e nélkül egy megszakadt köteg után nem lehetne tudni, mely keresések futottak
+le. A köteg `apify_runs` sorának `term`-je **NULL**: ha egy konkrét keresés
+neve állna ott, a dedup azt az egyet kizárná (mérve: 88 helyett 87 maradt).
+
 **A Google Maps actor cserélhető, és az ára nagyságrendekkel különbözik.**
 A [leadgen/sources/maps.py](leadgen/sources/maps.py) `ACTOROK` táblázata írja
 le, melyik actor milyen bemenetet kér és milyen mezőneveken válaszol; a

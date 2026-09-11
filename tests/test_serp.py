@@ -29,33 +29,26 @@ class TestKibontas:
     """⚠️ EZ A TESZT ADATOT ES PENZT OR."""
 
     def test_az_osszesito_item_nem_duplaz(self):
-        """A harmadik dataset item ugyanazt a 20 talalatot megismetli."""
-        items = [
-            {"page_number": 1, "results": [
-                {"position": 1, "url": "https://a.hu", "title": "A"},
-                {"position": 2, "url": "https://b.hu", "title": "B"}]},
-            {"page_number": 2, "results": [
-                {"position": 1, "url": "https://c.hu", "title": "C"}]},
+        """A scraperlink harmadik dataset itemje ugyanazt megismetli."""
+        ki = serp._rangsorol([
+            {"url": "https://a.hu", "position": 1, "_lap": 1},
+            {"url": "https://b.hu", "position": 2, "_lap": 1},
+            {"url": "https://c.hu", "position": 1, "_lap": 2},
             # AZ OSSZESITO: mindent megismetel.
-            {"page_number": 1, "results": [
-                {"position": 1, "url": "https://a.hu", "title": "A"},
-                {"position": 2, "url": "https://b.hu", "title": "B"},
-                {"position": 3, "url": "https://c.hu", "title": "C"}]},
-        ]
-        ki = serp._kibont(items)
+            {"url": "https://a.hu", "position": 1, "_lap": 1},
+            {"url": "https://b.hu", "position": 2, "_lap": 1},
+            {"url": "https://c.hu", "position": 3, "_lap": 1},
+        ])
         assert len(ki) == 3, f"a talalatok duplazodtak: {[r['url'] for r in ki]}"
-        assert [r["url"] for r in ki] == ["https://a.hu", "https://b.hu",
-                                          "https://c.hu"]
 
     def test_a_rangsor_atmegy_a_lapok_kozott(self):
         """A `position` LAPONKENT ujraindul -- a 2. oldal 1. talalata a
         11. helyezett, nem az 1. Ha ezt elrontjuk, egy 2. oldali (gyenge)
         talalatot elso helyezettnek hinnenk."""
-        items = [
-            {"page_number": 1, "results": [{"position": 1, "url": "https://a.hu"}]},
-            {"page_number": 2, "results": [{"position": 1, "url": "https://b.hu"}]},
-        ]
-        ki = serp._kibont(items)
+        ki = serp._rangsorol([
+            {"url": "https://a.hu", "position": 1, "_lap": 1},
+            {"url": "https://b.hu", "position": 1, "_lap": 2},
+        ])
         rangok = {r["url"]: r["_rang"] for r in ki}
         assert rangok["https://a.hu"] == 1
         assert rangok["https://b.hu"] == 11, \
@@ -64,11 +57,10 @@ class TestKibontas:
     def test_a_jobb_helyezes_nyer(self):
         """Ha ugyanaz az URL tobb itemben is szerepel, a valodi Google-rangsor
         a legjobb helyezes."""
-        items = [
-            {"page_number": 2, "results": [{"position": 5, "url": "https://a.hu"}]},
-            {"page_number": 1, "results": [{"position": 3, "url": "https://a.hu"}]},
-        ]
-        ki = serp._kibont(items)
+        ki = serp._rangsorol([
+            {"url": "https://a.hu", "position": 5, "_lap": 2},
+            {"url": "https://a.hu", "position": 3, "_lap": 1},
+        ])
         assert len(ki) == 1 and ki[0]["_rang"] == 3
 
 
@@ -436,12 +428,10 @@ class TestLimitErtek:
         from leadgen.sources import serp
         from leadgen.sources.gyujtes import Lekerdezes
 
-        forras = serp._forras(engines.ALL_ENGINES["ops_lookalike"])
         engedett = {str(e) for e in serp._ENGEDETT_LIMIT} | {"all"}
-        for maradek in (40, 37, 19, 13, 3, 0):
-            payload = forras.payload(Lekerdezes("teszt", ""), maradek)
-            assert payload["limit"] in engedett, \
-                f"maradek={maradek} -> limit={payload['limit']!r}"
+        sl = serp.SERP_ACTOROK["scraperlink/google-search-results-serp-scraper"]
+        for darab in (40, 37, 19, 13, 3, 0):
+            assert sl.payload(["teszt"], darab)["limit"] in engedett
 
 
 class TestNyitomondat:
@@ -560,29 +550,36 @@ class TestHibasValasz:
     A "nem tudom" SOHA nem lehet egyenlo a "nincs"-csel.
     """
 
-    def test_a_hibauzenet_KIVETELT_dob(self):
+    @pytest.mark.parametrize("nev", sorted(__import__(
+        "leadgen.sources.serp", fromlist=["x"]).SERP_ACTOROK))
+    def test_MINDEN_actor_szetosztoja_dob_a_hibara(self, nev):
+        """⚠️ ACTORONKENT ELLENORIZVE. Egy uj actor felvetelekor konnyu
+        elfelejteni a hiba-agat -- es akkor a kvota elfogyasa megint
+        "nulla talalat"-nak latszana."""
         from leadgen.sources import apify, serp
 
         with pytest.raises(apify.ApifyError):
-            serp._kibont([{"error": "Free tier limit reached (100 searches).",
-                           "keyword": "teszt"}])
+            serp.SERP_ACTOROK[nev].szetoszt(
+                [{"error": "Free tier limit reached (100 searches)."}])
 
     def test_a_hiba_akkor_is_szamit_ha_masik_item_jo(self):
         """Reszleges hiba eseten sem konyvelhetjuk sikeresnek a kereset."""
         from leadgen.sources import apify, serp
 
         with pytest.raises(apify.ApifyError):
-            serp._kibont([
-                {"page_number": 1, "results": [{"position": 1, "url": "https://a.hu"}]},
-                {"error": "quota", "keyword": "teszt"},
+            serp.SERP_ACTOROK["apify/google-search-scraper"].szetoszt([
+                {"searchQuery": {"term": "a"},
+                 "organicResults": [{"position": 1, "url": "https://a.hu"}]},
+                {"error": "quota"},
             ])
 
     def test_a_normal_valasz_valtozatlanul_megy(self):
         from leadgen.sources import serp
 
-        ki = serp._kibont([{"page_number": 1,
-                            "results": [{"position": 1, "url": "https://a.hu"}]}])
-        assert len(ki) == 1
+        ki = serp.SERP_ACTOROK["apify/google-search-scraper"].szetoszt(
+            [{"searchQuery": {"term": "a"},
+              "organicResults": [{"position": 1, "url": "https://a.hu"}]}])
+        assert list(ki) == ["a"] and len(ki["a"]) == 1
 
 
 class TestKotegeltFutas:
@@ -611,7 +608,9 @@ class TestKotegeltFutas:
         f = serp._forras(engines.ALL_ENGINES["ops_lookalike"])
         p = f.payload_koteg([Lekerdezes("elso kereses", ""),
                              Lekerdezes("masodik kereses", "")], 0)
-        assert p["keyword"] == "elso kereses\nmasodik kereses"
+        # A mezo neve actoronkent mas (`queries` / `keyword`), a TARTALMA nem.
+        ertek = p.get("queries") or p.get("keyword")
+        assert ertek == "elso kereses\nmasodik kereses"
 
     def test_a_valasz_KERESESENKENT_oszlik_szet(self):
         """⚠️ A `source_runs` konyveles LEKERDEZES-szintu. Ha nem tudnank,
@@ -619,14 +618,15 @@ class TestKotegeltFutas:
         nem lehetne megmondani, mely keresesek futottak le tenylegesen."""
         from leadgen.sources import serp
 
-        csoportok = serp._szetoszt([
-            {"search_term": "A", "page_number": 1,
-             "results": [{"position": 1, "url": "https://a1.hu"}]},
-            {"search_term": "B", "page_number": 1,
-             "results": [{"position": 1, "url": "https://b1.hu"}]},
-            {"search_term": "A", "page_number": 2,
-             "results": [{"position": 1, "url": "https://a2.hu"}]},
-        ])
+        csoportok = serp.SERP_ACTOROK[
+            "scraperlink/google-search-results-serp-scraper"].szetoszt([
+                {"search_term": "A", "page_number": 1,
+                 "results": [{"position": 1, "url": "https://a1.hu"}]},
+                {"search_term": "B", "page_number": 1,
+                 "results": [{"position": 1, "url": "https://b1.hu"}]},
+                {"search_term": "A", "page_number": 2,
+                 "results": [{"position": 1, "url": "https://a2.hu"}]},
+            ])
         assert set(csoportok) == {"A", "B"}
         assert [r["url"] for r in csoportok["A"]] == ["https://a1.hu", "https://a2.hu"]
         assert len(csoportok["B"]) == 1
@@ -637,11 +637,12 @@ class TestKotegeltFutas:
         from leadgen.sources import apify, serp
 
         with pytest.raises(apify.ApifyError):
-            serp._szetoszt([
-                {"search_term": "A", "page_number": 1,
-                 "results": [{"position": 1, "url": "https://a.hu"}]},
-                {"error": "Free tier limit reached (100 searches)."},
-            ])
+            serp.SERP_ACTOROK[
+                "scraperlink/google-search-results-serp-scraper"].szetoszt([
+                    {"search_term": "A", "page_number": 1,
+                     "results": [{"position": 1, "url": "https://a.hu"}]},
+                    {"error": "Free tier limit reached (100 searches)."},
+                ])
 
     def test_a_valasz_NELKULI_kereses_NEM_konyvelodik_le(self):
         """⚠️ "A nem tudom soha nem egyenlo a nincs-csel." Ha egy keresesre

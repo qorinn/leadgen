@@ -197,6 +197,13 @@ APIFY_TOKEN = os.environ.get("APIFY_TOKEN", "").strip()
 MAPS_ACTOR = os.environ.get(
     "MAPS_ACTOR", "kaix/google-maps-places-scraper").strip()
 
+# A SERP (Google kereses) actor. Ugyanaz a minta, mint a MAPS_ACTOR-nal:
+# egy sor a .env-ben, a hivo kod nem valtozik. Az alapertelmezes az Apify
+# SAJAT actora -- a harmadik feles `scraperlink` olcsobb es gyorsabb, de
+# 100 kereses utan a fejleszto sajat kapuja lezarja (merve: 2026-09-11).
+SERP_ACTOR = os.environ.get(
+    "SERP_ACTOR", "apify/google-search-scraper").strip()
+
 # ─── Helyi konyvtarak ──────────────────────────────────────────────────────
 # A nyers HTML azert marad meg, hogy az evidence grounding (10. szakasz)
 # utolag is ellenorizheto legyen. .gitignore kizarja.
