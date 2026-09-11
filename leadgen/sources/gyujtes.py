@@ -116,6 +116,19 @@ class Forras:
     feldolgoz: Callable[[Any, NyersRekord, dict], None]
     elokeszit: Callable[[list[NyersRekord]], None] | None = None
     kibont: Callable[[list[dict[str, Any]]], list[dict[str, Any]]] | None = None
+    # ⚠️ KOTEGELT MOD: minden lekerdezes EGY actor-futasban megy.
+    #
+    # Van actor, amelyik tobb keresest fogad egy hivasban (a `scraperlink`
+    # SERP-actor soronkent egyet), es ilyenkor futasonkent EGY inditasi
+    # koltseget fizetunk N helyett -- merve: futasonkent 6-18 masodperc
+    # inditasi ido, tehat 88 kereses kulon futasban ~25 perc pluszt jelentene.
+    #
+    # A `szetoszt` bontja vissza a valaszt keresesenkent: enelkul nem lehetne
+    # megmondani, melyik talalat melyik kereseshez tartozik -- es a
+    # `source_runs` konyveles LEKERDEZES-szintu.
+    kotegelt: bool = False
+    payload_koteg: Callable[[Sequence["Lekerdezes"], int], dict[str, Any]] | None = None
+    szetoszt: Callable[[list[dict[str, Any]]], dict[str, list[dict[str, Any]]]] | None = None
 
 
 def mar_lefutott(engine_key: str, rokon_actorok: Sequence[str],
@@ -161,6 +174,110 @@ def mar_lefutott(engine_key: str, rokon_actorok: Sequence[str],
     return kesz
 
 
+def _egy_kereses(forras: Forras, engine: EngineDef, lek: Lekerdezes,
+                 items: list[dict[str, Any]], stats: dict[str, int],
+                 dataset_id: str | None) -> None:
+    """Egy lekerdezes talalatainak feldolgozasa: raw-first -> elokeszit -> ceg.
+
+    A per-lekerdezes es a kotegelt ut EZT hivja -- igy a fizetes-vedelmek
+    (raw-first kulon tranzakcio, ujrajatszhato feldolgozas, `source_runs`
+    konyveles) egy helyen vannak, es nem csuszhatnak szet.
+    """
+    # RAW-FIRST: sajat, commitolo tranzakcio. Egy kesobbi upsert-hiba nem
+    # gorgetheti vissza a mar kifizetett talalatokat.
+    def _mentes(cur: Any) -> list[NyersRekord]:
+        ki: list[NyersRekord] = []
+        for nyers in items:
+            raw = dict(nyers)
+            # Az ACTOR es az ENGINE is bekerul: enelkul a `potlas` nem tudna,
+            # melyik mezoterkeppel kell olvasnia a nyers rekordot.
+            raw["_ingest_context"] = {"term": lek.term, "location": lek.location,
+                                      "engine": engine.key, "actor": forras.actor}
+            source_url = storage.stable_source_url(
+                nyers, forras.url_prefix, forras.id_mezok)
+            source_id, uj = storage.save_source(
+                cur, forras.source_type, source_url, raw,
+                processing_status="discovered")
+            ki.append(NyersRekord(adat=nyers, source_id=source_id, uj_forras=uj,
+                                  raw=raw, source_url=source_url))
+        return ki
+
+    rekordok = db.tranzakcio(_mentes)
+
+    # A LASSU KULSO MUNKA HELYE: tranzakcion kivul, hogy egy visszajatszas ne
+    # fizesse ki megegyszer.
+    if forras.elokeszit is not None:
+        forras.elokeszit(rekordok)
+
+    # Feldolgozas + konyveles, EGY tranzakcioban, ujrajatszhatoan.
+    #
+    # ⚠️ A SZAMLALOK A TRANZAKCION BELUL KELETKEZNEK, es csak siker utan
+    # kerulnek at a `stats`-ba. Ha kozvetlenul a `stats`-ot noveltuk volna,
+    # egy ujrajatszott tranzakcio MEGEGYSZER megszamolna ugyanazt a rekordot
+    # -- es a riport csendben hazudna.
+    def _feldolgozas(cur: Any) -> dict[str, int]:
+        resz: dict[str, int] = {"talalat": 0}
+        for rekord in rekordok:
+            resz["talalat"] += 1
+            forras.feldolgoz(cur, rekord, resz)
+
+        if dataset_id:
+            cur.execute(
+                "update apify_runs set imported_at = now(), items = %s "
+                " where dataset_id = %s and imported_at is null",
+                (len(items), dataset_id))
+
+        cur.execute(
+            """
+            insert into source_runs (engine_key, actor, term, location,
+                                     results, new_companies)
+                 values (%s, %s, %s, %s, %s, %s)
+            on conflict (engine_key, actor, term, location) do update
+                    set results = excluded.results,
+                        new_companies = excluded.new_companies,
+                        run_at = now()
+            """,
+            (engine.key, forras.actor, lek.term, lek.location,
+             len(items), stats.get("uj_ceg", 0) + resz.get("uj_ceg", 0)))
+        return resz
+
+    resz = db.tranzakcio(_feldolgozas)
+    for kulcs, ertek in resz.items():
+        stats[kulcs] = stats.get(kulcs, 0) + ertek
+
+
+def _apify_run_konyvelo(forras: Forras, engine: EngineDef,
+                        lek: Lekerdezes | None, nyom: dict[str, str]):
+    """A `run_indult` visszahivas: a FIZETES pillanataban jegyzi fel a futast.
+
+    ⚠️ KOTEGELT MODBAN A `lek` NONE, ES EZ NEM RESZLETKERDES.
+    A koteg SOK keresest tartalmaz; ha az elso kereses nevet irnank be, a
+    `mar_lefutott` azt az EGY kifejezest "mar kifizetett"-kent zarna ki, a
+    tobbi 87-et viszont nem -- vagyis pont az a kereses veszne el, ami
+    elsokent allt a sorban.
+
+    Merve (2026-09-11): az elso kotegelt probafutas utan 88 helyett 87
+    kereses maradt varakozo allapotban, pedig EGYIK sem futott le
+    sikeresen. A NULL `term` nem parosul egyetlen keresokifejezessel sem,
+    tehat a koteg egyetlen kereset sem zarja ki.
+
+    A `potlas` ettol mukodokepes marad: az a `dataset_id`-bol dolgozik, es a
+    letoltott valaszt a `szetoszt` bontja vissza keresesenkent.
+    """
+    def _feljegyez(run_id: str, dataset_id: str) -> None:
+        nyom["dataset_id"] = dataset_id
+        db.execute(
+            """
+            insert into apify_runs (run_id, dataset_id, actor, engine_key,
+                                    term, location)
+                 values (%s, %s, %s, %s, %s, %s)
+            on conflict (run_id) do nothing
+            """,
+            (run_id, dataset_id, forras.actor, engine.key,
+             lek.term if lek else None, lek.location if lek else None))
+    return _feljegyez
+
+
 def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes],
            max_results: int, stats: dict[str, int], *,
            verbose: bool = True) -> dict[str, int]:
@@ -170,11 +287,11 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
     `kulcs_nelkul`-t, a Profession `domain_nelkul`-t). Ide csak a kozos
     kulcsok kerulnek: `lekerdezes`, `talalat`, `hatralevo`.
     """
+    if forras.kotegelt:
+        return _futtat_kotegelve(forras, engine, lekerdezesek, max_results,
+                                 stats, verbose=verbose)
+
     # ⚠️ A NULLA KERET "NINCS FELSO HATAR"-T JELENT, NEM "NULLA TALALAT"-OT.
-    # A hivo oldal szuri, mely lekerdezesek futnak egyaltalan (`mar_lefutott`),
-    # tehat itt a keret csak a NAPI adagolast szabalyozza. A `serp` forras
-    # 2026-09-11 ota adagolas nelkul fut: ami uj kereses van, az egyben
-    # lefut, hogy a leadek ne torlodjanak fel.
     korlatlan = not max_results
     maradek = max_results if max_results else 10 ** 9
 
@@ -183,102 +300,79 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
             stats["hatralevo"] = len(lekerdezesek) - i
             break
 
-        # A `run_actor` nem adja vissza a futas azonositoit -- a visszahivas
-        # viszont megkapja oket, MEG AZ ELOTT, hogy az adat megjonne. Ez a
-        # fizetes pillanata: innentol a talalatokat kifizettuk.
         futas_nyom: dict[str, str] = {}
-
-        def _feljegyez(run_id: str, dataset_id: str, _lek: Lekerdezes = lek) -> None:
-            futas_nyom["dataset_id"] = dataset_id
-            db.execute(
-                """
-                insert into apify_runs (run_id, dataset_id, actor, engine_key,
-                                        term, location)
-                     values (%s, %s, %s, %s, %s, %s)
-                on conflict (run_id) do nothing
-                """,
-                (run_id, dataset_id, forras.actor, engine.key,
-                 _lek.term, _lek.location))
-
         if verbose:
-            # A NAPLOBAN EZ HIANYZOTT. A 2026-09-08-i lanc naploja ket
-            # egyforma "Apify actor: kaix/..." sort mutatott, es nem derult ki
-            # beloluk, melyik varos futott -- egy elszallt futasnal pont ezt
-            # kellett volna latni.
             hol = f" @ {lek.location}" if lek.location else ""
             print(f"\n  kereses: {lek.term!r}{hol}")
 
         # ⚠️ NINCS NYITOTT DB-KAPCSOLAT EZEN A SORON. Lasd a modul fejlecet.
-        items = apify.run_actor(forras.actor, forras.payload(lek, maradek),
-                                verbose=verbose, run_indult=_feljegyez)
+        items = apify.run_actor(
+            forras.actor, forras.payload(lek, maradek), verbose=verbose,
+            run_indult=_apify_run_konyvelo(forras, engine, lek, futas_nyom))
         if forras.kibont is not None:
             items = forras.kibont(items)
         stats["lekerdezes"] += 1
         maradek -= len(items)
 
-        # 4. RAW-FIRST: sajat, commitolo tranzakcio. Egy kesobbi upsert-hiba
-        # nem gorgetheti vissza a mar kifizetett talalatokat.
-        rekordok: list[NyersRekord] = []
+        _egy_kereses(forras, engine, lek, items, stats,
+                     futas_nyom.get("dataset_id"))
 
-        def _mentes(cur: Any) -> list[NyersRekord]:
-            ki: list[NyersRekord] = []
-            for nyers in items:
-                raw = dict(nyers)
-                # Az ACTOR es az ENGINE is bekerul: enelkul a `potlas` nem
-                # tudna, melyik mezoterkeppel kell olvasnia a nyers rekordot.
-                raw["_ingest_context"] = {"term": lek.term, "location": lek.location,
-                                          "engine": engine.key, "actor": forras.actor}
-                source_url = storage.stable_source_url(
-                    nyers, forras.url_prefix, forras.id_mezok)
-                source_id, uj = storage.save_source(
-                    cur, forras.source_type, source_url, raw,
-                    processing_status="discovered")
-                ki.append(NyersRekord(adat=nyers, source_id=source_id, uj_forras=uj,
-                                      raw=raw, source_url=source_url))
-            return ki
+    return stats
 
-        rekordok = db.tranzakcio(_mentes)
 
-        # A LASSU KULSO MUNKA HELYE: tranzakcion kivul, hogy egy visszajatszas
-        # ne fizesse ki megegyszer.
-        if forras.elokeszit is not None:
-            forras.elokeszit(rekordok)
+def _futtat_kotegelve(forras: Forras, engine: EngineDef,
+                      lekerdezesek: Sequence[Lekerdezes], max_results: int,
+                      stats: dict[str, int], *, verbose: bool = True) -> dict[str, int]:
+    """MINDEN lekerdezes EGY actor-futasban.
 
-        # 5-6. Feldolgozas + konyveles, EGY tranzakcioban, ujrajatszhatoan.
-        #
-        # ⚠️ A SZAMLALOK A TRANZAKCION BELUL KELETKEZNEK, es csak siker utan
-        # kerulnek at a `stats`-ba. Ha kozvetlenul a `stats`-ot noveltuk
-        # volna, egy ujrajatszott tranzakcio MEGEGYSZER megszamolna ugyanazt
-        # a rekordot -- es a riport csendben hazudna.
-        def _feldolgozas(cur: Any) -> dict[str, int]:
-            resz: dict[str, int] = {"talalat": 0}
-            for rekord in rekordok:
-                resz["talalat"] += 1
-                forras.feldolgoz(cur, rekord, resz)
+    ⚠️ MIERT: van actor, amelyik tobb keresest fogad egy hivasban -- a
+    `scraperlink` SERP-actor soronkent egyet ("Enter one full search query
+    per line. Each line will be treated as a separate search.").
 
-            if futas_nyom.get("dataset_id"):
-                cur.execute(
-                    "update apify_runs set imported_at = now(), items = %s "
-                    " where dataset_id = %s and imported_at is null",
-                    (len(items), futas_nyom["dataset_id"]))
+    Kulon futasokban minden kereses ujra megfizeti az INDITASI idot (merve:
+    6-18 masodperc), tehat 88 kereses ~25 perc pluszt jelentene. Kotegelve
+    egy futas.
 
-            cur.execute(
-                """
-                insert into source_runs (engine_key, actor, term, location,
-                                         results, new_companies)
-                     values (%s, %s, %s, %s, %s, %s)
-                on conflict (engine_key, actor, term, location) do update
-                        set results = excluded.results,
-                            new_companies = excluded.new_companies,
-                            run_at = now()
-                """,
-                (engine.key, forras.actor, lek.term, lek.location,
-                 len(items), stats.get("uj_ceg", 0) + resz.get("uj_ceg", 0)))
-            return resz
+    ⚠️ A KONYVELES LEKERDEZES-SZINTU MARAD: a `szetoszt` bontja vissza a
+    valaszt keresesenkent, es minden kereses SAJAT `source_runs` sort kap.
+    Enelkul egy megszakadt koteg utan nem lehetne tudni, mely keresesek
+    futottak le tenylegesen.
+    """
+    if not lekerdezesek:
+        return stats
 
-        resz = db.tranzakcio(_feldolgozas)
-        for kulcs, ertek in resz.items():
-            stats[kulcs] = stats.get(kulcs, 0) + ertek
+    futas_nyom: dict[str, str] = {}
+    if verbose:
+        print(f"\n  {len(lekerdezesek)} kereses EGY futasban:")
+        for lek in lekerdezesek[:5]:
+            print(f"    - {lek.term}")
+        if len(lekerdezesek) > 5:
+            print(f"    ... es meg {len(lekerdezesek) - 5}")
+
+    payload_fv = forras.payload_koteg or (
+        lambda leks, keret: forras.payload(leks[0], keret))
+    items = apify.run_actor(
+        forras.actor, payload_fv(lekerdezesek, max_results), verbose=verbose,
+        # `None`: a koteg sok keresest fed le -- lasd a fuggveny fejlecet.
+        run_indult=_apify_run_konyvelo(forras, engine, None, futas_nyom))
+
+    csoportok = (forras.szetoszt(items) if forras.szetoszt
+                 else {lekerdezesek[0].term: items})
+    dataset_id = futas_nyom.get("dataset_id")
+
+    for lek in lekerdezesek:
+        sajat = csoportok.get(lek.term)
+        if sajat is None:
+            # ⚠️ NEM KONYVELJUK LE. Ha egy kereses nem kapott valaszt, az NEM
+            # "nulla talalat" -- a `source_runs` sor hianya miatt legkozelebb
+            # ujra lefut. ("A nem tudom soha nem egyenlo a nincs-csel.")
+            if verbose:
+                print(f"    ⚠ {lek.term!r}: nem jott ra valasz -- ujra fut majd")
+            continue
+        stats["lekerdezes"] += 1
+        _egy_kereses(forras, engine, lek, sajat, stats, dataset_id)
+        # Az `imported_at` mar az elso kereses tranzakciojaban beallt.
+        dataset_id = None
 
     return stats
 

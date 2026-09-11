@@ -190,8 +190,9 @@ class TestNyersRekord:
         rossz mezoterkeppel dolgoznanak fel -- vagyis csendben ures cegnevvel
         es domain nelkul, tehat `unmatched`-kent kiesnenek.
         """
-        # A nyers rekord mentese a kozos vazban tortenik.
-        forras = inspect.getsource(gyujtes.futtat)
+        # A nyers rekord mentese a kozos vaz `_egy_kereses` fuggvenyeben
+        # tortenik -- azt hivja a per-lekerdezes ES a kotegelt ut is.
+        forras = inspect.getsource(gyujtes._egy_kereses)
         assert '"actor": forras.actor' in forras
         assert '"engine": engine.key' in forras
 

@@ -242,6 +242,42 @@ def _cegnev(talalat: dict[str, Any], domain: str) -> str:
     return cim or domain
 
 
+def _szetoszt(items: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """A kotegelt valasz szetbontasa keresesenkent, a `search_term` mezo alapjan.
+
+    ⚠️ ELOSZOR A HIBAT NEZZUK, es az EGESZ kotegre. Ha az actor kvotaja
+    elfogyott, MINDEN item hibauzenetet tartalmaz -- ilyenkor egyetlen
+    kereses sem konyvelheto le sikeresnek.
+    """
+    csoportok: dict[str, list[dict[str, Any]]] = {}
+    for item in items or []:
+        hiba = (item or {}).get("error")
+        if hiba:
+            raise apify.ApifyError(
+                f"{ACTOR}: a valasz hibat tartalmaz, nem talalatokat -- "
+                f"{str(hiba)[:200]}")
+        term = str((item or {}).get("search_term") or "").strip()
+        if term:
+            csoportok.setdefault(term, []).append(item)
+
+    # A `_kibont` vegzi a dedupot es a rangsor-szamitast -- keresesenkent.
+    return {term: _kibont(reszek) for term, reszek in csoportok.items()}
+
+
+def _payload_koteg(lekerdezesek, maradek: int) -> dict[str, Any]:
+    """Minden kereses EGY hivasban: soronkent egy, ahogy az actor keri.
+
+    "Enter one full search query per line. Each line will be treated as a
+    separate search." -- az actor bemeneti leirasa.
+    """
+    return {
+        "keyword": "\n".join(lek.term for lek in lekerdezesek),
+        "limit": _limit_ertek(TALALAT_KERESESENKENT),
+        "country": "HU",
+        "hl": "hu",
+    }
+
+
 def _forras(engine: EngineDef) -> gyujtes.Forras:
     return gyujtes.Forras(
         source_type=SOURCE_TYPE,
@@ -256,6 +292,12 @@ def _forras(engine: EngineDef) -> gyujtes.Forras:
             "hl": "hu",
         },
         kibont=_kibont,
+        # ⚠️ KOTEGELT: minden kereses EGY actor-futasban. Kulon futasokban
+        # minden kereses ujra megfizeti az INDITASI idot (merve: 6-18
+        # masodperc) -- 88 keresesnel ez ~25 perc pluszt jelentene.
+        kotegelt=True,
+        payload_koteg=_payload_koteg,
+        szetoszt=_szetoszt,
         feldolgoz=lambda cur, rekord, resz: _ceghez_kapcsol(cur, rekord, resz, engine),
     )
 

@@ -583,3 +583,94 @@ class TestHibasValasz:
         ki = serp._kibont([{"page_number": 1,
                             "results": [{"position": 1, "url": "https://a.hu"}]}])
         assert len(ki) == 1
+
+
+class TestKotegeltFutas:
+    """⚠️ AZ ACTOR TOBB KERESEST FOGAD EGY HIVASBAN.
+
+    "Enter one full search query per line. Each line will be treated as a
+    separate search." -- az actor bemeneti leirasa. A kod 2026-09-11-ig
+    keresesenkent KULON futast inditott, ami minden keresesnel ujra
+    megfizette az INDITASI idot (merve: 6-18 masodperc). 88 keresesnel ez
+    ~25 perc pluszt jelentett.
+    """
+
+    def test_a_serp_kotegelt(self):
+        from leadgen import engines
+        from leadgen.sources import serp
+
+        f = serp._forras(engines.ALL_ENGINES["ops_lookalike"])
+        assert f.kotegelt is True
+        assert f.payload_koteg is not None and f.szetoszt is not None
+
+    def test_a_payload_SORONKENT_egy_keresest_ad(self):
+        from leadgen import engines
+        from leadgen.sources import serp
+        from leadgen.sources.gyujtes import Lekerdezes
+
+        f = serp._forras(engines.ALL_ENGINES["ops_lookalike"])
+        p = f.payload_koteg([Lekerdezes("elso kereses", ""),
+                             Lekerdezes("masodik kereses", "")], 0)
+        assert p["keyword"] == "elso kereses\nmasodik kereses"
+
+    def test_a_valasz_KERESESENKENT_oszlik_szet(self):
+        """⚠️ A `source_runs` konyveles LEKERDEZES-szintu. Ha nem tudnank,
+        melyik talalat melyik kereseshez tartozik, egy megszakadt koteg utan
+        nem lehetne megmondani, mely keresesek futottak le tenylegesen."""
+        from leadgen.sources import serp
+
+        csoportok = serp._szetoszt([
+            {"search_term": "A", "page_number": 1,
+             "results": [{"position": 1, "url": "https://a1.hu"}]},
+            {"search_term": "B", "page_number": 1,
+             "results": [{"position": 1, "url": "https://b1.hu"}]},
+            {"search_term": "A", "page_number": 2,
+             "results": [{"position": 1, "url": "https://a2.hu"}]},
+        ])
+        assert set(csoportok) == {"A", "B"}
+        assert [r["url"] for r in csoportok["A"]] == ["https://a1.hu", "https://a2.hu"]
+        assert len(csoportok["B"]) == 1
+
+    def test_a_KOTEGBEN_erkezo_hiba_az_EGESZET_megallitja(self):
+        """Ha az actor kvotaja elfogyott, MINDEN item hibauzenetet tartalmaz.
+        Ilyenkor egyetlen kereses sem konyvelheto le sikeresnek."""
+        from leadgen.sources import apify, serp
+
+        with pytest.raises(apify.ApifyError):
+            serp._szetoszt([
+                {"search_term": "A", "page_number": 1,
+                 "results": [{"position": 1, "url": "https://a.hu"}]},
+                {"error": "Free tier limit reached (100 searches)."},
+            ])
+
+    def test_a_valasz_NELKULI_kereses_NEM_konyvelodik_le(self):
+        """⚠️ "A nem tudom soha nem egyenlo a nincs-csel." Ha egy keresesre
+        nem jott valasz, a `source_runs` sor hianya miatt legkozelebb ujra
+        lefut -- nem vesz el veglegesen."""
+        import inspect
+
+        from leadgen.sources import gyujtes
+
+        forras = inspect.getsource(gyujtes._futtat_kotegelve)
+        ag = forras.split("if sajat is None:")[1].split("stats[")[0]
+        assert "continue" in ag, \
+            "a valasz nelkuli kereses is lekonyvelodik -- veglegesen elveszne"
+
+    def test_a_koteg_NEM_zar_ki_egyetlen_keresest_sem(self):
+        """⚠️ EZ A TESZT EGY MERT HIBAT OROZ (2026-09-11).
+
+        A koteg SOK keresest tartalmaz, de EGY `apify_runs` sort hoz letre.
+        Az elso valtozat az ELSO kereses nevet irta be -- es a
+        `mar_lefutott` azt az egy kifejezest "mar kifizetett"-kent zarta ki.
+
+        Merve: az elso kotegelt probafutas utan 88 helyett 87 kereses maradt
+        varakozo allapotban, pedig EGYIK sem futott le sikeresen. Pont az a
+        kereses veszett volna el, ami elsokent allt a sorban.
+        """
+        import inspect
+
+        from leadgen.sources import gyujtes
+
+        forras = inspect.getsource(gyujtes._futtat_kotegelve)
+        assert "_apify_run_konyvelo(forras, engine, None, futas_nyom)" in forras, \
+            "a koteg egy konkret kereses nevet jegyzi fel -- az kiesne a sorbol"
