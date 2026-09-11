@@ -485,6 +485,26 @@ class RejectBody(BaseModel):
     reason: str = "manual_block"
 
 
+class AddContactBody(BaseModel):
+    """KEZZEL ellenorzott cim felvetele egy ceghez.
+
+    A cim NORMALIZALASA es az ervenyesseg eldontese a leadgen/review.py
+    `add_contact`-jaban tortenik (egy forras a CLI-vel) -- ezert itt nyers
+    string all, nem `EmailStr`. Egy pydantic-szintu validacio MASHOGY
+    dontene, mint a `normalize.normalize_email`, es ket igazsag lenne.
+    """
+    email: str
+
+
+class AddContactResponse(BaseModel):
+    """A felvetel eredmenye. Mindharom mezo a felhasznalonak szol: a
+    `kikuldesre_all` azt mondja meg, hogy egy MAR SORBAN ALLO levelet
+    atallitottunk-e erre a cimre."""
+    mar_letezett: bool
+    email_type: str
+    kikuldesre_all: bool
+
+
 class SuppressedCompanyItem(BaseModel):
     id: Uuid
     normalized_domain: str | None

@@ -401,6 +401,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/review/{company_id}/contacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Add Contact
+         * @description Kezzel ellenorzott cim felvetele -- a `review --add-contact` parja.
+         *
+         *     A harom mellekhatast (kontakt, `preferred_contact_id`, a mar sorban allo
+         *     outreach sor atallitasa) a leadgen/review.py vegzi, EGYBEN. A router csak
+         *     az id -> domain feloldast es a HTTP-hibakodokat adja hozza.
+         */
+        post: operations["review_add_contact_api_review__company_id__contacts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/financials/worklist": {
         parameters: {
             query?: never;
@@ -740,6 +764,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddContactBody
+         * @description KEZZEL ellenorzott cim felvetele egy ceghez.
+         *
+         *     A cim NORMALIZALASA es az ervenyesseg eldontese a leadgen/review.py
+         *     `add_contact`-jaban tortenik (egy forras a CLI-vel) -- ezert itt nyers
+         *     string all, nem `EmailStr`. Egy pydantic-szintu validacio MASHOGY
+         *     dontene, mint a `normalize.normalize_email`, es ket igazsag lenne.
+         */
+        AddContactBody: {
+            /** Email */
+            email: string;
+        };
+        /**
+         * AddContactResponse
+         * @description A felvetel eredmenye. Mindharom mezo a felhasznalonak szol: a
+         *     `kikuldesre_all` azt mondja meg, hogy egy MAR SORBAN ALLO levelet
+         *     atallitottunk-e erre a cimre.
+         */
+        AddContactResponse: {
+            /** Mar Letezett */
+            mar_letezett: boolean;
+            /** Email Type */
+            email_type: string;
+            /** Kikuldesre All */
+            kikuldesre_all: boolean;
+        };
         /** AlertsResponse */
         AlertsResponse: {
             /** Aktiv */
@@ -2396,6 +2447,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuppressedListResponse"];
+                };
+            };
+        };
+    };
+    review_add_contact_api_review__company_id__contacts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddContactBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddContactResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

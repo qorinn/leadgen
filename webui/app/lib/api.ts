@@ -43,6 +43,7 @@ export type LogTail = Schemas["LogResponse"];
 export type Settings = Schemas["SettingsResponse"];
 export type Diagnostics = Schemas["DiagnosticsResponse"];
 export type ReviewAction = Schemas["ReviewActionResponse"];
+export type AddContactResult = Schemas["AddContactResponse"];
 export type SuppressedList = Schemas["SuppressedListResponse"];
 export type FinancialsImportResult = Schemas["FinancialsImportResponse"];
 export type CompanyFinancialsBody = Schemas["CompanyFinancialsBody"];
@@ -162,6 +163,10 @@ export const api = {
   reviewReject: (companyId: string, reason: string) =>
     post<ReviewAction>(`/api/review/${companyId}/reject`, { reason }),
   reviewSuppressed: () => get<SuppressedList>("/api/review/suppressed"),
+  // A cim normalizalasat es az ervenyesseget a szerver donti el
+  // (leadgen/review.py) -- itt nyersen megy at, amit a felhasznalo beirt.
+  reviewAddContact: (companyId: string, email: string) =>
+    post<AddContactResult>(`/api/review/${companyId}/contacts`, { email }),
 
   financialsWorklistUrl: (limit = 20) =>
     urlEpit("/api/financials/worklist", { limit }).toString(),

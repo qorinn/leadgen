@@ -181,6 +181,11 @@ A felvett cím azonnal a választott lesz. Ha a lead már sorban áll, a még ki
 nem küldött levél címzettjét is átállítja — de egy már megkeresett cégnél nem
 nyúl hozzá, mert az új címre a rendszer újra a bemutatkozó levelet küldené.
 
+**Ugyanez böngészőből:** a **Cégek** fülön nyisd meg a céget, és a
+„Kapcsolatok" szakasz alján írd be a címet. Ugyanaz történik, mint a
+parancsnál. A már felvett címek közül **„kiküldési cím"** jelzés mutatja,
+melyik megy ki. Az export itt sem marad el: utána futtatnod kell.
+
 ---
 
 ## 3. folyamat — Levélküldés
@@ -1146,7 +1151,7 @@ A bal oldali sáv nyolc oldalt ad:
 | Oldal | Mit mutat |
 |---|---|
 | **Irányítópult** | a `report --daily` képe: riasztások, a mai keret, a sorbanállás, „rád vár" |
-| **Cégek** | lista szűréssel/kereséssel + részletnézet (nyers forrás, AI-szögek és szó szerinti idézetek, pénzügy, jóváhagyás/elutasítás) |
+| **Cégek** | lista szűréssel/kereséssel + részletnézet (nyers forrás, AI-szögek és szó szerinti idézetek, pénzügy, jóváhagyás/elutasítás, **email cím hozzáadása**) |
 | **Válaszok** | a beérkezett válaszok besorolással, kiemelve az érdeklődőket (24 órás órával) |
 | **Riasztások** | az `alerts` tábla, aktív és lezárt |
 | **Futtatás** | bármelyik parancs indítása gombbal, élő kimenettel; fizetős parancsoknál becsült költség + megerősítés |

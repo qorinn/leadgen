@@ -12,6 +12,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { useMeta } from "@/lib/use-meta";
 import { api, ApiError, type CompanyDetail } from "@/lib/api";
 import { asBool, asNum, asStr, formatDatum, formatForint, formatSzam } from "@/lib/format";
+import { ContactForm } from "./contact-form";
 import { FinancialsForm } from "./financials-form";
 import { ReviewActions } from "./review-actions";
 import { Idezet, ListaUres, MezoGrid, Szekcio } from "./sections";
@@ -180,6 +181,9 @@ export default function CegReszletPage() {
               <div key={String(k.id ?? i)} className="rounded-md border p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{asStr(k.email) ?? "(email nélkül)"}</span>
+                  {String(k.id) === asStr(c.preferred_contact_id) && (
+                    <Badge>kiküldési cím</Badge>
+                  )}
                   {asStr(k.email_type) && <Badge variant="outline">{asStr(k.email_type)}</Badge>}
                   {asStr(k.local_check) && (
                     <Badge variant="secondary">helyi ellenőrzés: {asStr(k.local_check)}</Badge>
@@ -221,6 +225,7 @@ export default function CegReszletPage() {
         ) : (
           <ListaUres szoveg="Nincs kapcsolattartó." />
         )}
+        <ContactForm companyId={id} onKesz={betolt} />
       </Szekcio>
 
       <Szekcio cim="Pénzügy">

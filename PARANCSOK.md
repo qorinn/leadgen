@@ -152,7 +152,7 @@ mutatja, hogy fogy a sor:
 | `review --approve <domain>` | visszahozza az automatikusan kizártat is |
 | `review --contacts bda.hu` | a céghez tartozó **összes** ismert email, forrással és validációval |
 | `review --pick-contact bda.hu info@bda.hu` | kézzel kiválasztod, melyik cím menjen kikuldésre |
-| `review --add-contact bda.hu info@bda.hu` | **új cím felvétele**, amit a scraper nem talált meg |
+| `review --add-contact bda.hu info@bda.hu` | **új cím felvétele**, amit a scraper nem talált meg (böngészőből: Cégek → a cég → Kapcsolatok) |
 | `review --bounce-override bda.hu` | visszahozza a hard bounce miatt kizárt céget (a rossz cím tiltva marad) |
 
 > A `--bounce-override` akkor való, ha a visszapattanást **nem a cég okozta,

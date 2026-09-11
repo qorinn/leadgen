@@ -1,5 +1,5 @@
 """POST /api/review/{id}/approve, POST /api/review/{id}/reject,
-GET /api/review/suppressed.
+POST /api/review/{id}/contacts, GET /api/review/suppressed.
 
 A tenyleges donteshozatal a leadgen/review.py-ban van (EGY forras, a CLI
 `review --approve/--reject/--suppressed` es ez a router UGYANEZEKET a
@@ -13,7 +13,8 @@ from fastapi import APIRouter, HTTPException
 
 from leadgen import db, review
 
-from ..schemas import RejectBody, ReviewActionResponse, SuppressedListResponse
+from ..schemas import (AddContactBody, AddContactResponse, RejectBody,
+                       ReviewActionResponse, SuppressedListResponse)
 
 router = APIRouter()
 
@@ -65,3 +66,25 @@ def review_reject(company_id: str, body: RejectBody) -> dict:
 @router.get("/api/review/suppressed", response_model=SuppressedListResponse)
 def review_suppressed() -> dict:
     return {"items": review.suppressed_competitors()}
+
+
+@router.post("/api/review/{company_id}/contacts",
+             response_model=AddContactResponse)
+def review_add_contact(company_id: str, body: AddContactBody) -> dict:
+    """Kezzel ellenorzott cim felvetele -- a `review --add-contact` parja.
+
+    A harom mellekhatast (kontakt, `preferred_contact_id`, a mar sorban allo
+    outreach sor atallitasa) a leadgen/review.py vegzi, EGYBEN. A router csak
+    az id -> domain feloldast es a HTTP-hibakodokat adja hozza.
+    """
+    domain = _domain_for(company_id)
+    eredmeny = review.add_contact(domain, body.email)
+    if not eredmeny.ok:
+        # A hiba SZOVEGE a leadgen/review.py-bol jon keszen, es azt mutatjuk.
+        # Szandekosan NEM bontjuk hibakodokra a szoveg alapjan: egy magyar
+        # uzenet atirasa csendben elrontana a kodot, a frontend pedig ugyis
+        # csak a szoveget jeleniti meg.
+        raise HTTPException(status_code=400, detail=eredmeny.hiba)
+    return {"mar_letezett": eredmeny.mar_letezett,
+            "email_type": eredmeny.email_type,
+            "kikuldesre_all": eredmeny.kikuldesre_all}
