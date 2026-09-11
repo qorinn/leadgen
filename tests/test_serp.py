@@ -492,3 +492,94 @@ class TestNyitomondat:
 
         nevek = [l.nev for l in schedule.lepesek()]
         assert nevek.index("lookalike-seeds") < nevek.index("lookalike-mondatok")
+
+
+class TestAznapiKor:
+    """A mai fajdalombol MEG MA legyen lead (felhasznaloi keres, 2026-09-11)."""
+
+    def test_a_masodik_kereses_a_MAGKESZITES_UTAN_van(self):
+        """A lanc eleje meg a TEGNAPI magokkal keres. A `score` viszont MA
+        talal uj fajdalmakat, a `lookalike-seeds` MA csinal beloluk
+        kereseseket -- azok kereses nelkul egy napot varnanak."""
+        from leadgen import schedule
+
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("lookalike-seeds") < nevek.index("ingest-lookalike-2")
+
+    def test_a_masodik_kor_ENRICHELI_is_a_mai_cegeket(self):
+        """⚠️ AZ ELSO `enrich` AKKOR FUTOTT, AMIKOR EZEK A CEGEK MEG NEM
+        LETEZTEK. Nelkule a mai talalatok `new` allapotban allnanak masnapig
+        -- pont az a feltorlodas, ami ellen ez keszult."""
+        from leadgen import schedule
+
+        nevek = [l.nev for l in schedule.lepesek()]
+        assert nevek.index("ingest-lookalike-2") < nevek.index("enrich-2")
+        assert nevek.index("enrich-2") < nevek.index("qualify-lookalike-2")
+        assert nevek.index("qualify-lookalike-2") < nevek.index("export")
+
+    def test_a_lanc_NEM_adagol_tobbe(self):
+        """A napi adagolas (`--max-results 40`, `--limit 50`) feltorlodast
+        okozott: ami aznap bejott, az napokig varhatott. Az enrich es a
+        minosites INGYENES (nincs bennuk AI-hivas), a kereses pedig
+        ~$0.001 -- nincs ok adagolni."""
+        from leadgen import schedule
+
+        argvk = {l.nev: l.argv for l in schedule.lepesek()}
+        for nev in ("enrich", "enrich-2"):
+            assert "0" == argvk[nev][argvk[nev].index("--limit") + 1], \
+                f"a(z) {nev} lepes meg mindig adagol"
+        for nev in ("ingest-lookalike", "ingest-lookalike-2"):
+            argv = argvk[nev]
+            assert "0" == argv[argv.index("--max-results") + 1], \
+                f"a(z) {nev} lepes meg mindig adagol"
+
+    def test_a_nulla_limit_MINDET_jelenti_nem_semmit(self):
+        """⚠️ A `limit 0` SQL-ben nulla sort adna vissza. A fuggvenyeknek
+        ki kell hagyniuk a LIMIT zaradekot, nem nullat atadni."""
+        import inspect
+
+        from leadgen import pipeline
+
+        for fv in (pipeline.run_enrich, pipeline.run_qualify):
+            forras = inspect.getsource(fv)
+            assert '"limit %s" if limit else ""' in forras, \
+                f"a(z) {fv.__name__} `limit=0` eseten NULLA sort dolgozna fel"
+
+
+class TestHibasValasz:
+    """⚠️ AZ ACTOR A HIBAT IS "SIKERES" FUTASKENT ADJA VISSZA.
+
+    ELES ESET (2026-09-11): az actor ingyenes kerete (100 kereses) elfogyott,
+    es ettol kezdve MINDEN futas `SUCCEEDED` statusszal ert veget -- a
+    dataset viszont hibauzenetet tartalmazott, nem talalatokat.
+
+    A kod ezt "nulla talalat"-kent ertelmezte, tehat a kereses SIKERESKENT
+    konyvelodott (`source_runs`) -- 20 keresokifejezes igy veszett volna el
+    veglegesen --, es kozben minden ures futasert FIZETTUNK.
+
+    A "nem tudom" SOHA nem lehet egyenlo a "nincs"-csel.
+    """
+
+    def test_a_hibauzenet_KIVETELT_dob(self):
+        from leadgen.sources import apify, serp
+
+        with pytest.raises(apify.ApifyError):
+            serp._kibont([{"error": "Free tier limit reached (100 searches).",
+                           "keyword": "teszt"}])
+
+    def test_a_hiba_akkor_is_szamit_ha_masik_item_jo(self):
+        """Reszleges hiba eseten sem konyvelhetjuk sikeresnek a kereset."""
+        from leadgen.sources import apify, serp
+
+        with pytest.raises(apify.ApifyError):
+            serp._kibont([
+                {"page_number": 1, "results": [{"position": 1, "url": "https://a.hu"}]},
+                {"error": "quota", "keyword": "teszt"},
+            ])
+
+    def test_a_normal_valasz_valtozatlanul_megy(self):
+        from leadgen.sources import serp
+
+        ki = serp._kibont([{"page_number": 1,
+                            "results": [{"position": 1, "url": "https://a.hu"}]}])
+        assert len(ki) == 1

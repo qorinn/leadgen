@@ -170,10 +170,16 @@ def futtat(forras: Forras, engine: EngineDef, lekerdezesek: Sequence[Lekerdezes]
     `kulcs_nelkul`-t, a Profession `domain_nelkul`-t). Ide csak a kozos
     kulcsok kerulnek: `lekerdezes`, `talalat`, `hatralevo`.
     """
-    maradek = max_results
+    # ⚠️ A NULLA KERET "NINCS FELSO HATAR"-T JELENT, NEM "NULLA TALALAT"-OT.
+    # A hivo oldal szuri, mely lekerdezesek futnak egyaltalan (`mar_lefutott`),
+    # tehat itt a keret csak a NAPI adagolast szabalyozza. A `serp` forras
+    # 2026-09-11 ota adagolas nelkul fut: ami uj kereses van, az egyben
+    # lefut, hogy a leadek ne torlodjanak fel.
+    korlatlan = not max_results
+    maradek = max_results if max_results else 10 ** 9
 
     for i, lek in enumerate(lekerdezesek):
-        if maradek <= 0:
+        if not korlatlan and maradek <= 0:
             stats["hatralevo"] = len(lekerdezesek) - i
             break
 

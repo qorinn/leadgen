@@ -183,8 +183,8 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # ⚠️ A CEGEK NEM KAPNAK LEVELET: az `ops_lookalike` kampany nincs a
         # contract.APPROVED_CAMPAIGNS-ben. Ez a lepes GYUJT, nem kuld.
         Lepes("ingest-lookalike",
-              ["ingest", "lookalike", "--max-results", "40"],
-              "hasonlo cegek Google-keresessel (FIZETOS, keret: 40 talalat)"),
+              ["ingest", "lookalike", "--max-results", "0"],
+              "hasonlo cegek Google-keresessel (FIZETOS, MINDEN uj kereses)"),
         Lepes("potlas-lookalike",
               ["ingest", "potlas", "--engine", "ops_lookalike"],
               "ugyanaz a keresesi talalatokra (INGYENES)"),
@@ -200,8 +200,14 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # tehat nem kerul penzbe egy ures nap sem.
         Lepes("resolve-domains", ["resolve-domains", "--limit", "20"],
               "domain nelkul beragadt cegek feloldasa (FIZETOS, keret: 20 ceg)"),
-        Lepes("enrich", ["enrich", "--limit", "50"],
-              "weboldalak feldolgozasa (`new` -> `enriched`)"),
+        # ⚠️ NINCS KORLAT (felhasznaloi dontes, 2026-09-11). Az enrichben
+        # NINCS AI-hivas -- sima HTTP-letoltes es HTML-parszolas --, tehat a
+        # korlat csak a lanc futasidejet hatarolta. Cserebe a leadek
+        # feltorlodtak: ami aznap bejott, az napokig varhatott.
+        #
+        # AZ IDO-KOLTSEG: ~4,5 masodperc cegenkent. 100 uj cegnel ~8 perc.
+        Lepes("enrich", ["enrich", "--limit", "0"],
+              "weboldalak feldolgozasa (`new` -> `enriched`, MIND)"),
         # A `qualify` a `pipeline.run_qualify`-t hivja: kulcsszo-alapu,
         # AI-hivas nelkuli dontes `enriched` -> `ready`/`review`/`scored`/
         # `suppressed` kozott, az `--engine` sajat kulcsszavai szerint. A
@@ -260,6 +266,32 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # gyakorlatilag ugyanazokat a cegeket.
         Lepes("lookalike-mondatok", ["lookalike", "mondatok", "--limit", "30"],
               "a hianyzo nyitomondatok potlasa (AI, olcso)"),
+
+        # ─── AZNAPI MASODIK KOR (felhasznaloi keres, 2026-09-11) ──────────
+        #
+        # A lanc eleje meg a TEGNAPI magokkal keresett. A `score` viszont MA
+        # talalt uj fajdalmakat, a `lookalike-seeds` MA csinalt beloluk
+        # keresokifejezeseket -- azok kereses nelkul egy napot varnanak.
+        #
+        # Ez a harom lepes zarja be a kort MEG MA:
+        #   kereses  -> az uj magok kifejezeseivel
+        #   enrich   -> a most behozott cegek weboldala
+        #   qualify  -> es mar `ready` is lehet beloluk
+        #
+        # ⚠️ MIERT KELL MASODIK `enrich` IS: az elso (8. lepes) akkor futott,
+        # amikor ezek a cegek meg nem leteztek. Enelkul a mai talalatok
+        # `new` allapotban allnanak masnapig -- pont az a feltorlodas, ami
+        # ellen ez az egesz keszult.
+        #
+        # A POTLAS-t NEM ismeteljuk: ha ez a kereses elszall, a holnapi
+        # `potlas-lookalike` (6. lepes) behozza a kifizetett adatot.
+        Lepes("ingest-lookalike-2", ["ingest", "lookalike", "--max-results", "0"],
+              "a MAI uj magok keresesei (FIZETOS)"),
+        Lepes("enrich-2", ["enrich", "--limit", "0"],
+              "a most behozott cegek weboldala (`new` -> `enriched`)"),
+        Lepes("qualify-lookalike-2",
+              ["qualify", "--engine", "ops_lookalike", "--limit", "0"],
+              "a mai hasonlo cegek minositese"),
         Lepes("webshop", ["webshop-growth", "--limit", "50"],
               "8.3: dobozos webshop platform felismerese"),
         # A GUARDS A FEEDBACK ELE KELL. A guards IRJA a `bounces.csv`-t es a

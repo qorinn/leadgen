@@ -771,8 +771,8 @@ def build_parser() -> argparse.ArgumentParser:
     lk = ing_sub.add_parser(
         "lookalike",
         help="hasonlo cegek Google-keresessel (az ops_pain fajdalmaibol)")
-    lk.add_argument("--max-results", type=int, default=40,
-                    help="felso korlat a TELJES futasra (koltsegfek)")
+    lk.add_argument("--max-results", type=int, default=0,
+                    help="felso korlat a TELJES futasra (0 = MINDEN uj kereses)")
     lk.add_argument("--limit-searches", type=int, default=0,
                     help="ennyi keresokifejezest hasznaljon (0 = mind)")
     lk.add_argument("--dry", action="store_true", help="csak a terv -- NEM kolt")

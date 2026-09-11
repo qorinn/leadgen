@@ -34,7 +34,7 @@ from typing import Any
 
 from .. import blocklist, db, labels, normalize, storage
 from ..engines import EngineDef
-from . import gyujtes
+from . import apify, gyujtes
 
 # A MAR BEKOTOTT, OLCSO actor. A terv (2026-09-04) az `apify/google-search-
 # scraper`-t javasolta ($1.80/1000 oldal), de a `profession.py` domain-
@@ -90,6 +90,29 @@ def _kibont(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     A `position` LAPONKENT ujraindul (mindket lapon 1-tol), ezert a valodi
     rangsor-helyet magunk szamoljuk ki.
     """
+    # ⚠️ AZ ACTOR A HIBAT IS "SIKERES" FUTASKENT ADJA VISSZA.
+    #
+    # ELES ESET (2026-09-11): az actor ingyenes kerete (100 kereses) elfogyott,
+    # es ettol kezdve MINDEN futas `SUCCEEDED` statusszal ert veget -- a
+    # dataset viszont nem talalatokat tartalmazott, hanem ezt:
+    #
+    #     {"error": "Free tier limit reached (100 searches). An Apify paid
+    #                plan is required to continue: ...", "keyword": "..."}
+    #
+    # A kod ezt "nulla talalat"-kent ertelmezte, tehat:
+    #   - a kereses SIKERESKENT konyvelodott (`source_runs`), vagyis soha
+    #     tobbe nem futott volna le ujra -- 20 keresokifejezes igy veszett el
+    #   - es kozben minden ures futasert FIZETTUNK ($0.0005)
+    #
+    # A "nem tudom" SOHA nem lehet egyenlo a "nincs"-csel -- ugyanaz a
+    # szabaly, mint a `guards`-nal ("guards hiba = nem kuldunk semmit").
+    for item in items or []:
+        hiba = (item or {}).get("error")
+        if hiba:
+            raise apify.ApifyError(
+                f"{ACTOR}: a valasz hibat tartalmaz, nem talalatokat -- "
+                f"{str(hiba)[:200]}")
+
     latott: dict[str, dict[str, Any]] = {}
     for item in items or []:
         try:
@@ -237,10 +260,20 @@ def _forras(engine: EngineDef) -> gyujtes.Forras:
     )
 
 
-def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 40,
+def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
            dry: bool = False, refresh_days: int = 30, force: bool = False,
            verbose: bool = True) -> dict:
-    """Keresesi talalatok betoltese. Folytatolagos, mint a Maps-ingest."""
+    """Keresesi talalatok betoltese. `max_results=0` = MINDEN UJ kereses.
+
+    ⚠️ A NULLA NEM "korlatlan koltes": a `mar_lefutott` kizarja azokat a
+    kereseseket, amik mar futottak (`source_runs`) vagy amikert mar
+    fizettunk (`apify_runs`). Ami marad, az tenylegesen UJ -- es azt a
+    felhasznalo dontese szerint (2026-09-11) egyben le kell futtatni, hogy a
+    leadek ne torlodjanak fel.
+
+    MERVE (2026-09-11): keresesenkent atlag 17,9 uj ceg, ~$0.001/kereses.
+    A 120 varakozo kifejezes teljes ara nagysagrendileg 10 cent.
+    """
     stats = {"lekerdezes": 0, "talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
              "kihagyva": 0, "kihagyott_kereses": 0, "hatralevo": 0}
 
@@ -250,7 +283,8 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 40,
     stats["kihagyott_kereses"] = len(keresesek) - len(varo)
 
     if dry:
-        print(f"[SZARAZ] {len(varo)} kereses futna, max {max_results} talalat:")
+        keret = f"max {max_results} talalat" if max_results else "MINDEN uj kereses"
+        print(f"[SZARAZ] {len(varo)} kereses futna ({keret}):")
         for k in varo:
             print(f"    {k!r}")
         if stats["kihagyott_kereses"]:

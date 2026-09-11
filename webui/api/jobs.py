@@ -107,8 +107,17 @@ class Parancs:
 
 
 _LIMIT = Param("limit", "--limit", "Feldolgozott cegek felso korlatja", 1, 500)
+# ⚠️ A NULLA ITT "MIND"-ET JELENT, nem nullat. Az enrich es a minosites
+# INGYENES (nincs bennuk AI-hivas), ezert 2026-09-11 ota adagolas nelkul fut
+# -- a korlat csak feltorlodast okozott.
+_LIMIT_0_MIND = Param("limit", "--limit",
+                      "Feldolgozott cegek szama (0 = MIND)", 0, 500)
 _EXPORT_LIMIT = Param("limit", "--limit", "Exportalt leadek szama (0 = nincs korlat)", 0, 500)
 _MAX_RESULTS = Param("max_results", "--max-results", "Talalatok felso korlatja", 1, 500)
+# A SERP-forrasnal a 0 = minden MEG NEM FUTTATOTT kereses. Nem "korlatlan
+# koltes": a `mar_lefutott` kizarja azokat, amikert mar fizettunk.
+_MAX_RESULTS_0_MIND = Param("max_results", "--max-results",
+                            "Talalatok szama (0 = minden uj kereses)", 0, 500)
 
 
 def _daily_ingest_keret() -> int:
@@ -143,7 +152,7 @@ KATALOGUS: tuple[Parancs, ...] = (
     Parancs(
         "enrich", "Weboldalak feldolgozasa",
         "A `new` allapotu cegek weboldalanak letoltese es kontakt-kereses.",
-        ("enrich",), (_LIMIT,),
+        ("enrich",), (_LIMIT_0_MIND,),
     ),
     Parancs(
         "enrich-dead-dev", "Fejleszto-kredit felismerese",
@@ -159,7 +168,7 @@ KATALOGUS: tuple[Parancs, ...] = (
     Parancs(
         "qualify", "Minosites",
         "Kulcsszo-alapu minosites es kizaras, AI-hivas nelkul.",
-        ("qualify",), (_LIMIT,),
+        ("qualify",), (_LIMIT_0_MIND,),
     ),
     Parancs(
         "score", "AI-minosites",
@@ -213,13 +222,13 @@ KATALOGUS: tuple[Parancs, ...] = (
         "qualify-lookalike", "Minosites: hasonlo cegek",
         "A Google-keresesbol szarmazo cegek minositese. A cegek NEM kapnak "
         "levelet: az ops_lookalike kampany nincs jovahagyva.",
-        ("qualify", "--engine", "ops_lookalike"), (_LIMIT,),
+        ("qualify", "--engine", "ops_lookalike"), (_LIMIT_0_MIND,),
     ),
     Parancs(
         "ingest-lookalike", "Uj cegek: hasonlo cegek keresese",
         "Google-kereses az ops_pain fajdalmaibol szarmaztatott kifejezesekkel. "
         "A cegek NEM kapnak levelet: az ops_lookalike kampany nincs jovahagyva.",
-        ("ingest", "lookalike"), (_MAX_RESULTS,),
+        ("ingest", "lookalike"), (_MAX_RESULTS_0_MIND,),
         apify=True, apify_darab_parametere="max_results",
     ),
     Parancs(
@@ -290,6 +299,11 @@ LANC_LEPES_JOB_KULCS = {
     "lookalike-seeds": "lookalike-seeds",
     "lookalike-mondatok": "lookalike-mondatok",
     "qualify-lookalike": "qualify-lookalike",
+    # Az AZNAPI masodik kor ugyanazt a parancsot futtatja, mint az elso --
+    # a feluleten ezert ugyanaz a job-kulcs tartozik hozza.
+    "ingest-lookalike-2": "ingest-lookalike",
+    "enrich-2": "enrich",
+    "qualify-lookalike-2": "qualify-lookalike",
     "pozicio-cimek": "pozicio-cimek",
     "ramp": "ramp",
     "resolve-domains": "resolve-domains",

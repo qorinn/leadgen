@@ -521,6 +521,50 @@ egy előfizetést.
 > rossz céghez írna árbevételt, és onnan az már egy levélbe kerülő téves állítás.
 > Ha a kapott fájlban csak cégnév van, szólj, és írok hozzá egy párosító lépést.
 
+### 4.7 ⏳ Az email-validáció Tier-szabálya — VISSZATÉRNI RÁ
+
+**Állapot: elnapolva** (2026-09-11, felhasználói kérés: *„Az email
+validációra még később visszatérhetünk – emlékeztess"*).
+
+**A helyzet:** 39 kész lead áll az exportnál, mert a validáció nem tudott
+dönteni a címükről:
+
+| Miért akad fenn | Cégek |
+|---|---|
+| `unknown` validáció, Tier B | 14 |
+| `unknown` validáció, Tier C | 12 |
+| `catch_all`, Tier C | 13 |
+
+**A szabály:** `unknown` → csak Tier A mehet; `catch_all` → Tier A vagy B.
+
+**⚠️ A valódi ok viszont nem a cím minősége, hanem a pontozás.** Az
+`unknown` a Reoon *„nem tudtam eldönteni"* válasza — nem rossz cím, sok
+szolgáltató egyszerűen blokkolja az ellenőrzést. A leadek azért esnek ki,
+mert **Tier C-be** sorolódnak:
+
+| Tier | ops_lookalike cégek |
+|---|---|
+| C | 119 |
+| B | 21 |
+| A | 1 |
+
+A lookalike `base_score` 25, a minősítés +10-et ad → **35 pont**. A Tier B
+határa 45. Vagyis **ez a kampány szerkezetileg Tier C**, és csak a `valid`
+címek mehetnek ki belőle.
+
+A Tier-küszöböket (`TIER_A_SCORE=70`, `TIER_B_SCORE=45`) akkor állítottuk be,
+amikor még csak az `agency_partner` és az `ops_pain` létezett — utóbbi 40-es
+alapponttal. Az `ops_lookalike` 25-öse ebbe nem illeszkedik.
+
+**Három külön döntés, amit át kell gondolni:**
+
+1. a lookalike `base_score` emelése (de akkor a rangsorban is előrébb kerül,
+   pedig gyengébb jel)
+2. a Tier-küszöbök újraszabása (a `.env`-ben állíthatók, kód nem kell)
+3. a Tier-szabály lazítása az `unknown`-ra (ez emeli a bounce-kockázatot)
+
+---
+
 ### 4.6 📊 Kalibráld az árbevételi küszöböt *(a 4.5 vagy az első kézi kör UTÁN)*
 
 Ez **üzleti döntés, nem technikai** — a terv is így írja. Az alapértelmezés:

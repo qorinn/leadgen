@@ -18,8 +18,19 @@ from .engines import EngineDef
 
 # ─── Enrichment ────────────────────────────────────────────────────────────
 
-def run_enrich(limit: int = 25, verbose: bool = True) -> dict:
-    """A `new` statuszu cegek weboldalanak feldolgozasa."""
+def run_enrich(limit: int = 0, verbose: bool = True) -> dict:
+    """A `new` statuszu cegek weboldalanak feldolgozasa. `limit=0` = MIND.
+
+    ⚠️ MIERT NINCS RAJTA KOLTSEGKORLAT: az enrichben NINCS AI-hivas. Sima
+    HTTP-letoltes es HTML-parszolas -- a cegnev levezetese is tiszta Python
+    (`cegnev_a_crawlbol`). Az egyetlen "ar" az ido: cegenkent ~4,5 masodperc,
+    es 1 masodperc szunet ket keres kozott UGYANANNAL a domainnel (ez
+    udvariassag, nem sebessegkorlat).
+
+    A korabbi `limit=25` / a lancban `--limit 50` csak a lanc futasidejet
+    hatarolta. Felhasznaloi dontes (2026-09-11): NE torlodjanak fel a leadek
+    -- ami aznap bejon, az aznap menjen at a feldolgozason.
+    """
     stats = {"feldolgozva": 0, "sikeres": 0, "hiba": 0, "kapcsolat": 0,
              "domain_nelkul": 0, "nev_javitva": 0}
 
@@ -33,9 +44,9 @@ def run_enrich(limit: int = 25, verbose: bool = True) -> dict:
           from companies c
          where c.status = 'new'
          order by c.signal_score desc nulls last, c.first_seen_at
-         limit %s
-        """,
-        (limit,),
+         {}
+        """.format("limit %s" if limit else ""),
+        (limit,) if limit else (),
     )
     if not rows:
         if verbose:
@@ -424,8 +435,13 @@ def redo(domain: str) -> RedoResult:
 
 # ─── Minosites ─────────────────────────────────────────────────────────────
 
-def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> dict:
-    """Az `enriched` cegek minositese az engine kulcsszavai alapjan."""
+def run_qualify(engine: EngineDef, limit: int = 0, verbose: bool = True) -> dict:
+    """Az `enriched` cegek minositese az engine kulcsszavai alapjan.
+
+    `limit=0` = MIND. A minosites determinisztikus es ingyenes (kulcsszo-
+    egyezes a mar letoltott oldalon), tehat nincs ok korlatozni -- a korlat
+    csak feltorlodast okozna.
+    """
     stats = {"vizsgalt": 0, "ready": 0, "versenytars": 0, "atnezendo": 0,
              "nem_fit": 0, "nincs_email": 0, "altalanos_level": 0}
 
@@ -453,9 +469,9 @@ def run_qualify(engine: EngineDef, limit: int = 200, verbose: bool = True) -> di
           join sources s on s.company_id = c.id and s.source_type = 'website_crawl'
          where c.status = 'enriched' and c.campaign = %s
          order by c.signal_score desc nulls last
-         limit %s
-        """,
-        (engine.campaign, limit),
+         {}
+        """.format("limit %s" if limit else ""),
+        (engine.campaign, limit) if limit else (engine.campaign,),
     )
 
     for row in rows:
