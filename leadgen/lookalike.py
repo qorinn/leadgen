@@ -78,7 +78,19 @@ def _magok_kellenek(limit: int, ujraszamol: bool) -> list[dict]:
 
 def magok_keszitese(limit: int = 20, dry: bool = False, verbose: bool = True,
                     ujraszamol: bool = False) -> dict:
-    """Iparag + keresokifejezesek szarmaztatasa a meglevo fajdalmakbol."""
+    """Iparag + keresokifejezesek szarmaztatasa a meglevo fajdalmakbol.
+
+    ⚠️ A MAG TULELI A FORRAS-CEG ALLAPOTAT, ES EZ SZANDEKOS. Az ops_pain ceg
+    `hold`-ba kerul, amint a hirdetese lejar -- a belole szarmaztatott iparag
+    es keresokifejezesek viszont ettol nem lesznek rosszabbak, es tovabbra is
+    ezek termelik a lookalike leadeket. Merve (2026-09-11): a 13 hold-olt
+    ops_pain cegbol 11 aktiv mag volt, kozuluk ketto mar 16, illetve 47
+    lookalike leadet hozott.
+
+    Ebbol egy uzemeltetesi szabaly kovetkezik: **`hold` allapotu ops_pain ceget
+    nem szabad torolni.** A `hold` amugy is kizarja az exportbol -- a torles
+    csak annyit tenne hozza, hogy a lookalike kampany elveszitene a motorjat.
+    """
     stats = {"vizsgalt": 0, "uj_mag": 0, "kihagyva": 0, "hiba": 0,
              "keresesek": 0}
     rows = _magok_kellenek(limit, ujraszamol)
