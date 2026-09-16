@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import csv
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -59,7 +60,16 @@ _CONTACT_USABLE = validate.CONTACT_USABLE_SQL
 
 _COMMON_FIELDS = """
   ct.email                                as email,
-  c.company_name                          as company,
+  -- ⚠️ URES NEV = SEMLEGES MEGSZOLITAS. Ha a nev-tisztitas nem talalt
+  -- hasznalhato cegnevet (a Google-talalat cime csak szolgaltatas-felsorolas
+  -- volt), a DB megtartja a legjobb ismert nevet a riport es az emberi
+  -- atnezes kedveert -- a LEVELBE viszont nem adjuk at. A `templates._greeting`
+  -- ures nevnel semleges megszolitast ad, ami sokkal jobb, mint egy
+  -- "Tisztelt Kertepites, Kerttervezes, ontozorendszer!".
+  case when exists (select 1 from company_labels cl
+                     where cl.company_id = c.id
+                       and cl.label = 'nev_nem_hasznalhato')
+       then '' else c.company_name end     as company,
   ct.name                                 as contact_name,
   coalesce(c.domain, c.platform_url)      as website,
   c.industry                              as industry,
@@ -299,8 +309,20 @@ def collect(limit: int = 0) -> tuple[list[dict[str, str]], ExportStats, list[dic
     #
     # A `queued` (MEG KI NEM KULDOTT) inflight cimek IS ide tartoznak, nem
     # csak az uj jeloltek -- lasd lent, miert.
+    #
+    # ⚠️ CSAK JOVAHAGYOTT KAMPANY CIMEIT VALIDALJUK. A `SQL_NEW` minden
+    # `ready` ceget hoz, kampanytol fuggetlenul -- a sablon-kapu csak lentebb,
+    # a ciklusban szur. A validacio viszont FELJEBB fut, tehat e nelkul olyan
+    # leadek cimeit fizetnenk ki a Reoonnal, amiket a kapu ugyis kihagy.
+    #
+    # Merve (2026-09-14): harom vazlat kampany 411 keszlead, ebbol 292
+    # validalatlan cim -- vagyis egyetlen export ennyi kreditet koltott volna
+    # olyan cegekre, akiknek nem is mehet level. A kihagyas a riportban
+    # tovabbra is latszik (`skipped_campaign`), csak nem kerul penzbe.
     queued_inflight = [r for r in inflight if r.get("outreach_status") == "queued"]
-    validalando = candidates + queued_inflight
+    validalando = [r for r in candidates
+                   if (r.get("campaign") or "").strip() in APPROVED_CAMPAIGNS]
+    validalando += queued_inflight
     if validalando:
         vstats = validate.ensure_verified(
             [r.get("email") for r in validalando], verbose=True)
@@ -474,6 +496,91 @@ def _release(outreach_ids: list[Any]) -> None:
                 "update companies set status = 'ready' "
                 " where id = any(%s) and status = 'queued'",
                 (company_ids,))
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ELONEZET -- JOVAHAGYAS NELKUL, DE KULDES NELKUL IS
+# ═══════════════════════════════════════════════════════════════════════════
+
+PREVIEW_FAJL = config.CACHE_DIR / "preview-leads.csv"
+
+
+def preview_sorok(campaign: str = "", limit: int = 5) -> list[dict[str, str]]:
+    """Exportalhato ALAKU sorok egy kampanyhoz -- a sablon elonezetehez.
+
+    ⚠️ MIERT NEM ALKALMAZZA A SABLON-KAPUT, ES MIERT NEM BAJ EZ:
+
+    A `contract.APPROVED_CAMPAIGNS` azt vedi, hogy VAZLAT szoveggel ne menjen
+    ki level. A kapu helye az EXPORT: ami nincs a `leads.csv`-ben, arra a
+    `sender.py` rá sem nez. Ez a fuggveny viszont SOSEM ir a `leads.csv`-be,
+    nem allit `queued` statuszt, nem hoz letre `outreach` sort, es nem hiv
+    validaciot -- csak visszaadja a sorokat, hogy a `preview.py` ki tudja
+    renderelni oket.
+
+    A kor, amit felbont (felhasznaloi keres, 2026-09-15): a szoveg
+    megirasahoz elonezet kell valodi adattal, az elonezethez viszont eddig
+    jovahagyas kellett -- a jovahagyashoz meg kesz szoveg. Az egyetlen kiut
+    az volt, hogy a felhasznalo jovahagy egy vazlatot, es onnantol a masnap
+    reggeli lanc `export` lepese CSENDBEN kikuldesre sorba allitja oket.
+
+    ⚠️ AKI EZT A FUGGVENYT HASZNALJA: a visszaadott sorokat SOHA ne ird a
+    `config.SENDER_DATA / "leads.csv"` fajlba. Tesztsor orzi.
+    """
+    rows = db.query(SQL_NEW)
+    ki: list[dict[str, str]] = []
+    for row in rows:
+        if campaign and (row.get("campaign") or "").strip() != campaign:
+            continue
+        ki.append(_to_csv_row(row))
+        if limit and len(ki) >= limit:
+            break
+    return ki
+
+
+def preview_mondatok(campaign: str = "") -> list[tuple[str, str, int]]:
+    """A kiosztott nyitomondatok ALAKONKENT: `(kampany, minta, darab)`.
+
+    ⚠️ MIERT ALAKONKENT, ES NEM LEADENKENT: a repo egyik megfizetett leckeje
+    (CLAUDE.md, 2026-08-25) az, hogy a szoveg hibai csak TOBB KIMENET EGYUTT
+    nezve latszanak -- egyetlen mondat mindig rendben nez ki. A valtozo resz
+    (idezojeles kifejezes, evszam) ezert ki van csillagozva: igy a 224 lead
+    nehany sorra esik ossze, es rogton latszik, melyik alak hany ceget erint.
+
+    Sablonirashoz valo: a `templates.py` szovege es a mondat EGYUTT alkot egy
+    bekezdest, tehat a szoveget arra a nehany alakra kell hangolni, ami
+    tenylegesen kimegy.
+    """
+    sorok = db.query(
+        """
+        select campaign, personalization from companies
+         where status = 'ready' and coalesce(personalization, '') <> ''
+           and (%(k)s = '' or campaign = %(k)s)
+        """, {"k": campaign or ""})
+    szamlalo: dict[tuple[str, str], int] = {}
+    for r in sorok:
+        minta = re.sub(r"„[^”]*”", "„…”", r["personalization"])
+        minta = re.sub(r"\b\d{4}\b", "ÉVSZÁM", minta)
+        kulcs = (r["campaign"], minta)
+        szamlalo[kulcs] = szamlalo.get(kulcs, 0) + 1
+    return [(k[0], k[1], n) for k, n in
+            sorted(szamlalo.items(), key=lambda x: -x[1])]
+
+
+def preview_kiiras(sorok: list[dict[str, str]], path: Path = PREVIEW_FAJL) -> Path:
+    """Az elonezeti sorok kiirasa. ⚠️ SOHA NEM a `leads.csv`-be.
+
+    A `cache/` ala megy, mert az gitignore-olt, es mert igy egyetlen pillanatra
+    sem keveredhet ossze a kuldo bemenetevel.
+    """
+    cel = Path(path)
+    if cel.resolve() == (config.SENDER_DATA / "leads.csv").resolve():
+        raise ValueError("az elonezet SOHA nem irhat a leads.csv-be")
+    cel.parent.mkdir(parents=True, exist_ok=True)
+    with cel.open("w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=LEADS_HEADER)
+        w.writeheader()
+        w.writerows(sorok)
+    return cel
 
 
 def run(dry: bool = False, limit: int = 0, skip_feedback: bool = False) -> ExportStats:

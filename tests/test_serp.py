@@ -119,11 +119,15 @@ class TestBiztonsag:
         kulon a ketto FUGGETLENSEGET.
         """
         e = engines.ALL_ENGINES["ops_lookalike"]
-        assert e.enabled is True
-        # A ketto KULON mechanizmus. 2026-09-10-ig az engine be volt
-        # kapcsolva, a kampany megsem volt jovahagyva -- ez bizonyitotta a
-        # fuggetlenseget. Most mindketto igaz, ezert a kapu HELYET rogzitjuk:
-        # a kuldest az APPROVED_CAMPAIGNS dönti el, nem az `enabled`.
+        # ⚠️ 2026-09-14 OTA A FUGGETLENSEG A MASIK IRANYBAN LATSZIK: az engine
+        # KI van kapcsolva (nem gyujt tobbe), a kampany viszont MEG bent van a
+        # jovahagyottak kozt -- hogy a mar megkeresett cegek megkapjak a
+        # follow-upjukat. Vagyis a ketto tovabbra sem ugyanaz a kapcsolo.
+        assert e.enabled is False
+        assert "ops_lookalike" in contract.APPROVED_CAMPAIGNS, \
+            "a futo sorozatok follow-upjai leallnanak"
+        # A kapu HELYET rogzitjuk: a kuldest az APPROVED_CAMPAIGNS dönti el,
+        # nem az `enabled`.
         import inspect
 
         from leadgen import export
@@ -229,6 +233,7 @@ class TestBiztonsag:
             "a mar ismert ceg kampanya felulirodik -- ez ket sequence-t adna"
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestLancIntegracio:
     """A gyujtes a lancban van, a kuldes nem."""
 
@@ -309,6 +314,7 @@ class TestMagok:
             "igy ujra bekerulnenek"
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestMinosites:
     """Az `ops_lookalike` cegek minositese es az iparagi mondat."""
 
@@ -434,6 +440,7 @@ class TestLimitErtek:
             assert sl.payload(["teszt"], darab)["limit"] in engedett
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestNyitomondat:
     """A nyitomondat SZO SZERINT a level elso bekezdese lesz."""
 
@@ -484,6 +491,7 @@ class TestNyitomondat:
         assert nevek.index("lookalike-seeds") < nevek.index("lookalike-mondatok")
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestAznapiKor:
     """A mai fajdalombol MEG MA legyen lead (felhasznaloi keres, 2026-09-11)."""
 

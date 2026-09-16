@@ -181,6 +181,47 @@ def _text_of(tree: HTMLParser) -> str:
     return re.sub(r"\s+", " ", body.text(separator=" ")).strip()
 
 
+# A HTML SAJAT charset-deklaracioja. Ket alakban fordul elo:
+#   <meta charset="iso-8859-2">
+#   <meta http-equiv="Content-Type" content="text/html; charset=iso-8859-2">
+_META_CHARSET = re.compile(
+    rb"""<meta[^>]*?charset\s*=\s*["']?\s*([a-zA-Z0-9_\-]+)""", re.I)
+
+
+def _dekodol(valasz) -> str:
+    """A valasz szovege a HELYES karakterkodolassal.
+
+    ⚠️ ELES HIBA (2026-09-15, arsnatura.hu): a level megszolitasa
+    "Tisztelt Kert?p?t?s, Kerttervez?s, ?nt?z?rendszer!" alakban ment volna
+    ki. Az ok nem a cegnev-levezetesben volt, hanem HARom lepessel korabban,
+    a letoltesnel:
+
+      - a szerver `Content-Type: text/html` fejlecet kuld, charset NELKUL,
+      - az oldal a HTML-ben deklaralja: `charset=iso-8859-2`,
+      - a httpx a fejlec hianyaban UTF-8-ra esik vissza (`charset_encoding`
+        None), es a latin-2 bajtokat UTF-8-kent olvassa.
+
+    Innentol a hiba VEGIGMEGY a rendszeren: a cache-be mar romlott szoveg
+    kerul, a kinyert email es cegnev is romlott, es semmi nem dob hibat.
+    A bongeszo ugyanezt a sorrendet hasznalja, amit itt: fejlec, aztan a
+    HTML sajat deklaracioja.
+
+    Ha egyik sincs, marad a httpx dontese -- azt nem ronthatjuk el jobban.
+    """
+    if valasz.charset_encoding:
+        return valasz.text                     # a fejlec megmondta
+    talalat = _META_CHARSET.search(valasz.content[:4096])
+    if not talalat:
+        return valasz.text
+    kodolas = talalat.group(1).decode("ascii", "ignore").lower()
+    if kodolas in ("utf-8", "utf8"):
+        return valasz.text
+    try:
+        return valasz.content.decode(kodolas, errors="replace")
+    except LookupError:
+        return valasz.text                     # ismeretlen kodolas neve
+
+
 def _cache_write(domain: str, key: str, html: str) -> None:
     d = config.CACHE_DIR / domain
     d.mkdir(parents=True, exist_ok=True)
@@ -592,7 +633,7 @@ def fetch_site(domain: str, original_url: str | None = None,
                 out.error = f"HTTP {r.status_code}"
                 return out
             base = str(r.url)
-            html = r.text
+            html = _dekodol(r)
             tree = HTMLParser(html)
             _cache_write(domain, "index", html)
 
@@ -637,10 +678,11 @@ def fetch_site(domain: str, original_url: str | None = None,
                     rr = client.get(url)
                     if rr.status_code >= 400:
                         continue
-                    sub = HTMLParser(rr.text)
-                    out.texts[key] = _text_of(HTMLParser(rr.text))
+                    al_html = _dekodol(rr)
+                    sub = HTMLParser(al_html)
+                    out.texts[key] = _text_of(HTMLParser(al_html))
                     out.pages_found.append(url)
-                    _cache_write(domain, key, rr.text)
+                    _cache_write(domain, key, al_html)
                     mailto_hits += _mailto_addrs(sub)
                     cf_szoveg += _cf_szoveg_addrs(sub) + _jsonld_addrs(sub)
                     if not out.footer_html:

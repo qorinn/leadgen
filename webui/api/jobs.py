@@ -266,6 +266,31 @@ KATALOGUS: tuple[Parancs, ...] = (
         apify=True, apify_darab_parametere="max_results",
     ),
     Parancs(
+        "ingest-webaudit", "Uj cegek: kisvallalkozasok (Google-kereses)",
+        "Google-kereses szakmara es varosra, a talalati lista elso KET "
+        "oldalarol. A cegek NEM kapnak levelet: a harom audit-kampany "
+        "(seo_gap / web_modern / web_funkciok) meg nincs jovahagyva.",
+        ("ingest", "webaudit"), (_MAX_RESULTS_0_MIND,),
+        apify=True, apify_darab_parametere="max_results",
+    ),
+    Parancs(
+        "ingest-potlas-webaudit", "Kifizetett keresesek potlasa (webaudit)",
+        "Ugyanaz a kisvallalkozasi keresesekre. INGYENES.",
+        ("ingest", "potlas", "--engine", "web_audit"), (),
+    ),
+    Parancs(
+        "cegnevek", "Cegnevek tisztitasa",
+        "A Google-talalat cimebol szarmazo cegnevek megszolitasba illesztheto "
+        "alakja. AI, de csak az uj cegekre fut (~$0.0002/ceg).",
+        ("cegnevek",), (_LIMIT_0_MIND,), ai=True,
+    ),
+    Parancs(
+        "webaudit", "Weboldal-audit",
+        "A letoltott oldalak besorolasa: SEO-hiany, elavult oldal vagy "
+        "hianyzo uzleti funkciok. INGYENES: nincs benne sem halozat, sem AI.",
+        ("webaudit",), (_LIMIT_0_MIND,),
+    ),
+    Parancs(
         "resolve-domains", "Domain-feloldas",
         "A domain nelkul beragadt cegek feloldasa Google Maps-szel (Apify).",
         ("resolve-domains",), (_LIMIT,),
@@ -312,6 +337,10 @@ LANC_LEPES_JOB_KULCS = {
     "dead-dev": "enrich-dead-dev",
     "score": "score",
     "webshop": "webshop-growth",
+    "ingest-webaudit": "ingest-webaudit",
+    "potlas-webaudit": "ingest-potlas-webaudit",
+    "webaudit": "webaudit",
+    "cegnevek": "cegnevek",
     "check-ads": "check-ads",
     "feedback": "feedback",
     "classify-replies": "classify-replies",

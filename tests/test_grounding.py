@@ -207,10 +207,20 @@ class TestSablonKapu:
         Az `ops_pain` 2026-09-07-en kerult be, miutan a felhasznalo mind a
         harom sablonjat atirta. Az `ops_lookalike` 2026-09-10-en, miutan a
         felhasznalo atirta a `lookalike_cold` szoveget.
+
+        A weboldal-audit harom kampanya 2026-09-15-en, miutan a felhasznalo
+        mindharom ELSO levelet atirta es a `leadgen preview` paranccsal
+        valodi leadeken ellenorizte. (A masodik leveleik ekkor meg vazlatok
+        voltak -- azok 5 nappal a cold utan esedekesek, lasd TEENDOK 3.12.)
+
+        ⚠️ Az `ops_pain` es az `ops_lookalike` engine-je 2026-09-14 ota KI van
+        kapcsolva, a kampanyuk megis bent van: a mar megkeresett cegek
+        follow-upjai miatt. 09-17 utan kivehetok.
         """
         from leadgen.contract import APPROVED_CAMPAIGNS
         assert APPROVED_CAMPAIGNS == {"agency_partner", "ops_pain",
-                                     "ops_lookalike"}, (
+                                     "ops_lookalike", "seo_gap",
+                                     "web_modern", "web_funkciok"}, (
             "valtozott a jovahagyott kampanyok halmaza -- ha ez szandekos, "
             "irdd at ITT is, hogy a valtozas kimondott dontes legyen")
         assert "dead_dev" not in APPROVED_CAMPAIGNS, (

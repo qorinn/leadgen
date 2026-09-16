@@ -389,6 +389,97 @@ sablonban kommentként is:
 # 3. vedd fel: leadgen/contract.py -> APPROVED_CAMPAIGNS
 ```
 
+### 3.10 🔒 A kisvállalkozói kampány élesítése — **három sablon** *(14. fázis)*
+
+**Ugyanaz a folyamat, mint a 3.6-nál és a 3.9-nél, de most három szöveg van.**
+A rendszer 2026-09-11 óta gyűjti és besorolja ezeket a cégeket (lásd
+[HOGYAN-HASZNALD.md](HOGYAN-HASZNALD.md) 20. folyamat), de **egyik sem küld
+levelet**, amíg át nem írod őket.
+
+| Kampány | Kinek szól | Mi a nyitómondat bizonyítéka |
+|---|---|---|
+| `seo_gap` | a 2. találati oldalon áll a saját szakmájára | a mért helyezés + a keresőkifejezés |
+| `web_modern` | elavult az oldala (mobilon használhatatlan, régi rendszer) | a letöltött oldal forrása |
+| `web_funkciok` | nincs ajánlatkérő / kalkulátor / időpontfoglalás | amit a letöltött oldalakon **nem találtunk** |
+
+**Mindhárom kampány két levélből áll** (első + egy emlékeztető), tehát
+kampányonként két szöveget kell átírnod, nem hármat.
+
+A `web_funkciok` szövege 2026-09-14-én bővült: **webes rendszereket és
+alkalmazásokat** is megnevez (online időpontfoglalás, foglalási és
+készletnyilvántartó rendszer, ügyfélportál), nem csak ajánlatkérő űrlapot.
+Ez a kampány a legnagyobb: 224 kész lead.
+
+**⚠️ Öt dologra vigyázz** — mind ott van kommentként a sablonok fölött:
+
+1. **A nyitómondat mért tény, nem vélemény.** Ne írd át állítássá.
+2. **„Nem találtam", soha nem „nincs".** A hiányt csak arról mondhatjuk ki,
+   amit láttunk — az űrlap lehet egy be nem járt aloldalon.
+3. **Ne ígérj helyezést.** „Első oldalra viszem" — ezt senki nem tudja
+   garantálni, és a címzett már tízszer hallotta.
+4. **Ne minősítsd az oldalukat.** A tényt mondd ki, a következtetést bízd rá.
+5. **A SEO-levél felmérést ajánl, nem SEO-szolgáltatást.** A
+   [SZOLGALTATASOK.md](SZOLGALTATASOK.md) korlátja: keresőoptimalizálás csak a
+   saját készítésű oldalakhoz, további SEO-módosítás csak előzetes technikai
+   felmérés után. Egy idegen oldalra ígért SEO téves ígéret lenne.
+
+```bash
+# 1. írd át:   cold-email-starter/templates.py -> funkciok_cold, seo_cold, modern_cold, ...
+# 2. nézd meg: ./leadgen.sh preview --campaign web_funkciok
+#              ./leadgen.sh preview --campaign web_funkciok --stage follow_up_1
+# 3. vedd fel: leadgen/contract.py -> APPROVED_CAMPAIGNS
+#              (mind a hármat külön: "seo_gap", "web_modern", "web_funkciok")
+```
+
+**A 2. lépéshez nem kell jóváhagynod semmit.** A `preview` parancs valódi
+leadekkel, a valódi személyre szabott mondattal rendereli a levelet, de nem
+írja a `leads.csv`-t és nem küld ki semmit. Írás közben bármikor futtathatod.
+
+⚠️ **Amíg a szöveg nem kész, ne vedd fel a kampányt az `APPROVED_CAMPAIGNS`
+listába.** A napi lánc minden reggel exportál, tehát a vázlat szöveggel
+készülő levelek másnap már a kiküldési sorban állnának.
+
+**Nem kell egyszerre mind a hármat élesíteni.** Amelyiket átírtad, azt vedd
+fel — a többi kampány cégei addig gyűlnek.
+
+### 3.12 ⏳ A három új kampány MÁSODIK levele — *5 napod van rá*
+
+A kampányok 2026-09-15-én élesedtek, és az **első** leveleket te írtad át. A
+**második** levél (`seo_follow_up_1`, `modern_follow_up_1`,
+`funkciok_follow_up_1`) viszont még az én vázlatom, és az első cold után
+5 nappal automatikusan kimegy.
+
+Az első 81 levél 09-15-én ment ki, tehát **09-20-ig** át kell nézni őket.
+
+```bash
+./leadgen.sh preview --campaign web_funkciok --stage follow_up_1
+./leadgen.sh preview --campaign web_modern --stage follow_up_1
+./leadgen.sh preview --campaign seo_gap --stage follow_up_1
+```
+
+Ha nem éred el, a létra rövidítésével nyersz időt: a `templates.LADDER`-ből
+kivéve a `follow_up_1` sort csak az első levél megy ki, a szekvencia lezárul.
+
+### 3.11 ⏳ 09-17 után: a két `ops_` kampány kivétele a jóváhagyottak közül
+
+**Miért nem most:** az `ops_pain` és az `ops_lookalike` engine ki van
+kapcsolva (2026-09-14), új lead nem megy ki belőlük. A kampányuk viszont
+**szándékosan bent maradt** az `APPROVED_CAMPAIGNS`-ben, mert 50 cégnek már
+kiment az első levél, és a kivételük **azonnal elvágná a follow-upjaikat**.
+
+Az utolsó cold 2026-09-11-én ment ki, a follow-up 5 nappal később esedékes.
+**09-17 után** a két sor törölhető:
+
+```bash
+# leadgen/contract.py -> APPROVED_CAMPAIGNS: töröld az "ops_pain" és
+#                        az "ops_lookalike" sort (a magyarázó komment leír mindent)
+.venv/bin/pytest                  # a tesztsor rögzíti a jóváhagyott halmazt
+./leadgen.sh export --dry         # ellenőrzés: nem tűnt el futó sorozat
+```
+
+A sablonjaikat (`templates.py`) **ne** vedd ki: a már kiküldött levelek nyoma
+így marad értelmezhető, és a visszakapcsolás egyetlen sor.
+
 ## 🟢 4. Külső szolgáltatások — a következő fázisokhoz
 
 ### 4.1 ✅ Apify token — *megvan, működik*

@@ -531,7 +531,17 @@ Ha a felismerés téved, az nem apró pontatlanság, hanem kínos. A
 
 ---
 
-## 8. folyamat — Álláshirdetés-alapú leadek *(új forrás)*
+## 8. folyamat — Álláshirdetés-alapú leadek  *(KIKAPCSOLVA)*
+
+> **⚠️ Ez a forrás 2026-09-14 óta nem fut.** A te döntésed: túl nagy cégeket
+> hozott. A leírás azért marad itt, mert a visszakapcsolás egyetlen sor
+> (`leadgen/engines.py` → `ops_pain` → `enabled=True`), és addig sem vész el
+> semmi: a begyűjtött cégek a „polcon" (`hold`) várnak.
+>
+> Amíg ki van kapcsolva, a napi lánc **nem költ rá**: se hirdetés-letöltés,
+> se domain-feloldás, se AI-hívás. A már megkeresett cégek viszont megkapják
+> a follow-upjukat.
+
 
 **Mikor:** naponta vagy hetente, ha új leadeket akarsz ebből a forrásból.
 
@@ -1090,7 +1100,14 @@ feedback-import fájlonként.
 
 ---
 
-## 18. folyamat — Hasonló cégek keresése  *(új, még csak gyűjt)*
+## 18. folyamat — Hasonló cégek keresése  *(KIKAPCSOLVA)*
+
+> **⚠️ Ez a forrás 2026-09-14 óta nem fut**, az álláshirdetés-alapú
+> kampánnyal együtt és ugyanazért: ugyanabból a fájdalomból keres, tehát
+> ugyanolyan méretű cégeket talál. A 316 már begyűjtött lead a polcon marad,
+> a keresőkifejezések (magok) is megvannak. Visszakapcsolás:
+> `leadgen/engines.py` → `ops_lookalike` → `enabled=True`.
+
 
 **Mikor:** magától fut, minden reggel. Neked most nincs vele dolgod.
 
@@ -1207,6 +1224,127 @@ lépés kerül be, az másnap már ott lesz az ábrán is — nem kell szólni s
 
 ---
 
+## 20. folyamat — Kisvállalkozások a Google keresőből  *(új kampány)*
+
+**Mikor:** magától fut, minden reggel. Kézzel akkor indítod, ha többet akarsz.
+
+Ez a kampány **kisvállalkozókat** keres: olyan cégeket, akiknek van
+weboldaluk, de valami hiányzik róla. A gondolat egyszerű: rákeresünk egy
+szakmára egy városban (például „autószerviz Debrecen"), és megnézzük a
+találati lista **első két oldalát**. Az így kapott ~20 cég weboldalát a
+rendszer letölti, és eldönti, **mivel lehet őket megkeresni**.
+
+Három dolgot néz:
+
+| Amit talál | Mivel keressük meg őket | Kampány |
+|---|---|---|
+| a **második** találati oldalon vannak a saját szakmájukra | keresőoptimalizálás | `seo_gap` |
+| az oldal telefonon nem használható, régi rendszerverzió, Flash | felújítás | `web_modern` |
+| nincs rajta ajánlatkérő, kalkulátor, időpontfoglalás | webes rendszerek és alkalmazások | `web_funkciok` |
+
+**A harmadik szög szakmánként mást néz.** Egy ügyvédi irodánál a hiányzó
+árkalkulátor nem probléma, egy költöztetőnél viszont pont az a horog. A
+rendszer ezért szakmánként tudja, melyik funkció hiánya számít — és csak arról
+ír. Ahol minden releváns dolog megvan, a cég a polcon marad.
+
+**Ebből a kampányból két levél megy ki**, nem három: egy első és egy
+emlékeztető.
+
+### Nincs benne AI, és ez szándékos
+
+Minden jel **mérhető tény** a letöltött oldalból: van-e mobil beállítás, mit
+ír a forrás a szerkesztőrendszeréről, van-e kitölthető űrlap, hányadik
+helyen szerepel a keresőben. Egy AI ugyanezt döntené el — csak pénzért,
+lassabban, és néha tévedne. Itt nincs mit tippelni.
+
+### A parancsok
+
+```bash
+./leadgen.sh ingest webaudit --dry     # mire keresne rá (INGYENES, csak terv)
+./leadgen.sh ingest webaudit           # FIZETŐS: ~0,5 cent / keresés
+./leadgen.sh enrich                    # a weboldaluk letöltése
+./leadgen.sh webaudit                  # a besorolás (INGYENES)
+./leadgen.sh webaudit --dry            # csak megmutatja, mit csinálna
+./leadgen.sh webaudit --all            # mindent újraszámol (pl. javítás után)
+./leadgen.sh report --campaign seo_gap # hol tart a kampány
+```
+
+A napi lánc naponta **10 keresést** futtat le. A 232 előre felvett keresés
+így nagyjából három hét alatt megy végig. A sorrend a `leadgen/engines.py`-ban
+van, és ez a sorrend a fontossági sorrend is:
+
+1. a mostani 12 szakma (autószerviz, fogászat, ügyvédi iroda, könyvelő iroda,
+   kertépítés, klímaszerelés, bútorasztalos, költöztetés, redőny, medence,
+   takarítás, autósiskola),
+2. **bérlés és kölcsönzés** — szerszám- és gépkölcsönző, sátorbérlés,
+   rendezvénytechnika, buszbérlés, utánfutó, tárolóbérlés,
+3. **rendezvény és ellátás** — catering, rendezvényszervező, nyomda, varroda,
+4. **szakipari kivitelezők** — burkoló, tetőfedő, nyílászáró, kőműves, festő,
+   kazánszerviz.
+
+A bérlés azért van elöl, mert ott a foglalási és készletnyilvántartó rendszer
+természetes eladás. A kivitelezők azért vannak a végén, mert ott sok az
+egyszemélyes vállalkozás.
+
+### Amit a rendszer szándékosan nem állít
+
+**„Nem találtam", soha nem „nincs".** Ha a levél azt írja, hogy nem talált
+ajánlatkérő űrlapot, az arról szól, amit a rendszer látott. Lehet, hogy van
+nekik, csak egy olyan aloldalon, ahová nem jutott el. A „nem találtam" ilyenkor
+is igaz mondat marad — a „nincs" viszont hazugság lenne, és a címzett azonnal
+kiszúrná.
+
+**Aki az első oldalon van, arra nem megy SEO-levél.** Neki nincs is ilyen
+problémája, és ezt ő tudja a legjobban.
+
+**Nem minősítjük az oldalukat.** A levél tényt mond („telefonon kicsinyítve
+jelenik meg"), nem véleményt („régimódi"). Ugyanaz a szabály, mint a
+webshopos kampánynál.
+
+**Aki weboldalt vagy SEO-t árul, kiesik.** Ők a versenytársak — a rendszer
+tiltólistára teszi őket, nem ír nekik.
+
+### A megszólítás
+
+A cégnevet a Google-találat címéből kapjuk, ami gyakran nem név, hanem
+kulcsszavas oldalcím. A rendszer ezért minden új cégnél megtisztítja
+(`./leadgen.sh cegnevek`, AI, kb. két tized fillér cégenként), és három
+szabály véd:
+
+- a modell **csak rövidíthet** — ami nem a nyers névből vagy a domainből jön,
+  azt elvetjük,
+- ha nincs használható név, a levél **semleges megszólítással** indul,
+- a **város lekerül** a név végéről („Szabó Árnyékolástechnika Budapest" →
+  „Szabó Árnyékolástechnika"), de a név elején maradhat („Budapest Dental").
+
+### Hogyan nézd meg a leveleket írás közben
+
+```bash
+./leadgen.sh preview --campaign web_funkciok              # 5 teljes levél
+./leadgen.sh preview --campaign seo_gap --stage follow_up_1
+./leadgen.sh preview --campaign web_funkciok --mondatok   # csak a nyitómondatok
+```
+
+A `--mondatok` azt mutatja meg, hányféle nyitómondat megy ki és melyik hány
+céget érint. Ez írás közben többet ér, mint egyetlen levél: a mondat és az utána következő bekezdés együtt alkot egy gondolatot, tehát a szöveget ahhoz a
+néhány alakhoz kell igazítani.
+
+A többi kapcsoló valódi cégekkel, a valódi nyitómondattal mutatja a levelet — de **nem küld
+semmit**, és a küldő listájához (`leads.csv`) sem nyúl. Ehhez nem kell
+jóváhagynod a kampányt, tehát nyugodtan futtathatod írás közben, minden
+mentés után.
+
+### Ez a kampány 2026-09-15 óta ÉL
+
+Mind a három kampány jóvá van hagyva, az első leveleket te írtad át. Az első
+81 levél 09-15-én ment ki.
+
+⚠️ A **második** levelük még vázlat, és az első után 5 nappal magától megy ki.
+Átnézni: `./leadgen.sh preview --campaign web_funkciok --stage follow_up_1`
+(TEENDOK.md 3.12).
+
+---
+
 # Mi nincs még kész
 
 A **webes felület** (13. szakasz, [WEBUI-TERV.md](WEBUI-TERV.md)) 2026-08-30-án
@@ -1228,6 +1366,22 @@ küld levelet. Ami hiányzik hozzá:
 A cég-specifikus mondat (a saját weboldalukból) szándékosan elhalasztva —
 lásd [OPCIONALIS.md](OPCIONALIS.md) C4.
 
+**A napi lánc 2026-09-14 óta rövidebb:** 28 lépés helyett 14. A
+kikapcsolt két forrás minden lépése kimaradt belőle, köztük az összes
+fizetős. Ha visszakapcsolod valamelyiket, a lépései maguktól visszakerülnek.
+
+**A kisvállalkozói kampány (20. folyamat) 2026-09-15 óta küld.** Ami még
+hátra van belőle:
+
+| Mi hiányzik | Kié |
+|---|---|
+| ~~a keresés, a besorolás és a három szög~~ | ✅ kész (2026-09-11) |
+| ~~az első levelek átírása és a jóváhagyás~~ | ✅ kész (2026-09-15) |
+| **a második levelek átírása** (5 napod van rá) | **te** |
+
+További megszólítási okok (hogy kevesebb cég essen ki) tervben:
+[docs/TERV-SEO-KAMPANY.md](docs/TERV-SEO-KAMPANY.md).
+
 ---
 
 # Ha valami baj van
@@ -1248,6 +1402,9 @@ lásd [OPCIONALIS.md](OPCIONALIS.md) C4.
 | `arbevetel gyanusan kicsi` | valószínűleg ezer forintot írtál | szorozd meg 1000-rel a `revenue_huf` mezőt |
 | `NINCS ILYEN CEG` az importnál | a sor nem párosítható | töltsd ki a `company_id` vagy a `normalized_domain` oszlopot |
 | `nincs letoltott oldal` a 8.3-nál | a cég weboldala még nincs feldolgozva | `./leadgen.sh enrich` |
+| `Nincs auditalando ceg` | minden behozott céget már besorolt | új cégek: `./leadgen.sh ingest webaudit` |
+| `nincs megszolithato problema az oldalon` | a cég oldalán nem talált semmi megfoghatót | ez helyes működés: a cég a „polcon" marad, nem vész el |
+| `HIBA: a(z) 'web_audit' engine-t nem a kozos qualify minositi` | rossz parancsot indítottál | `./leadgen.sh webaudit` |
 | `EMAIL_VALIDATION=full, de nincs REOON_API_KEY` | hiányzik a kulcs | csak az ingyenes szűrő fut, a küldés megy |
 | `A(z) ingest lepes hibara futott` a napi naplóban | nem jöttek be új cégek aznap | ha **2 napon át egymás után** ismétlődik, a rendszer 2026-09-04 óta **magától riaszt** — nézd meg: `./leadgen.sh report`. Az aznapi találatok egy része ilyenkor is megvan: `./leadgen.sh ingest potlas` (ingyenes) |
 | riasztás: „a(z) `X` lépés N×-szer egymás után hibára futott" | egy napi lánc-lépés (pl. `ingest`) 2+ napja folyamatosan bukik | nézd meg a naplót: `cold-email-starter/data/leadgen_daily.log` — a hiba oka ott van a végén |

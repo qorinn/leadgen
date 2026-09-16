@@ -17,13 +17,14 @@ Parancscsoportok:
 from __future__ import annotations
 
 import argparse
+import subprocess
 import sys
 from pathlib import Path
 
-from . import (alerts, classify, config, db, deadev, dev, engines, evals,
+from . import (alerts, cegnev, classify, config, db, deadev, dev, engines, evals,
                export, feedback, financials, llm, llmcheck, pipeline,
                lookalike, pozicio, report, review, schedule, score,
-               webshop)
+               webaudit, webshop)
 from .sources import maps, profession, serp
 
 
@@ -156,6 +157,11 @@ _POTLAS_FORRASOK: dict[str, list[tuple[str, object]]] = {
     "agency_partner": [("Google Maps", maps.potlas)],
     "ops_pain": [("Profession.hu", profession.potlas)],
     "ops_lookalike": [("Google kereses", serp.potlas)],
+    # A `web_audit` ugyanazt a SERP-forrast hasznalja, mas kereseskeszlettel.
+    # ⚠️ E NELKUL A SOR NELKUL a kifizetett talalatai csendben beragadnanak:
+    # a `mar_lefutott` mar kizarna a kereseseket, es semmi nem hozna be a
+    # nyers sorokat (lasd a tablazat folotti kommentet).
+    "web_audit": [("Google kereses", serp.potlas)],
 }
 
 
@@ -244,15 +250,32 @@ def _cmd_enrich(args: argparse.Namespace) -> int:
     return 0
 
 
+def _kikapcsolt_engine_stop(engine) -> None:
+    """⚠️ KIKAPCSOLT ENGINE-RE NEM KOLTUNK -- SEM A LANCBOL, SEM KEZZEL.
+
+    2026-09-14 elott ez a ket ingest-parancs SZANDEKOSAN megkerulte az
+    `engines.get()`-et: akkor az `enabled=False` azt jelentette, hogy "a
+    minosites meg nincs kesz", es a gyujtes ettol fuggetlenul ment.
+
+    Az `enabled` jelentese azota mas: "ez az engine nem fut tobbe" -- a napi
+    lanc is kihagyja a lepeseit. Ha a kezi parancs tovabbra is atmenne, a
+    kikapcsolas fel-kikapcsolas lenne: a lanc nem koltene, de egy kezi
+    inditas (vagy a webui "Futtatas" gombja) igen.
+    """
+    if engine.enabled:
+        return
+    raise SystemExit(
+        f"HIBA: a(z) {engine.key!r} engine ki van kapcsolva -- nem gyujtunk "
+        f"hozza uj cegeket.\n"
+        f"  Visszakapcsolas: leadgen/engines.py -> enabled=True\n"
+        f"  (A mar begyujtott leadek megvannak: ./leadgen.sh report "
+        f"--campaign {engine.campaign})")
+
+
 def _cmd_ingest_ops_pain(args: argparse.Namespace) -> int:
-    # A `get()` kikapcsolt engine-re hibat dob -- itt viszont a FORRAS fut,
-    # ami a minositestol fuggetlen. A hirdeteseket be lehet gyujteni azelott,
-    # hogy a 10. szakasz classifiere elkeszulne.
     engine = engines.ALL_ENGINES["ops_pain"]
     print(f"Engine: {engine.label}")
-    if not engine.enabled:
-        print("  (az engine MINOSITESE meg ki van kapcsolva -- a hirdeteseket")
-        print("   begyujtjuk, a minosites a 10. szakaszban jon)")
+    _kikapcsolt_engine_stop(engine)
     profession.ingest(engine, max_results=args.max_results, dry=args.dry,
                       location=args.location or "",
                       resolve_maps=args.resolve_maps,
@@ -265,6 +288,7 @@ def _cmd_ingest_lookalike(args: argparse.Namespace) -> int:
     kifejezesekkel."""
     engine = engines.ALL_ENGINES["ops_lookalike"]
     print(f"Engine: {engine.label}")
+    _kikapcsolt_engine_stop(engine)
     kifejezesek = tuple(lookalike.keresesek(limit=args.limit_searches))
     if not kifejezesek:
         print("  Nincs egyetlen keresokifejezes sem.")
@@ -276,6 +300,87 @@ def _cmd_ingest_lookalike(args: argparse.Namespace) -> int:
     if not args.dry:
         print("\n  ⚠️ Ezek a cegek NEM kapnak levelet: az `ops_lookalike`")
         print("     kampany nincs a contract.APPROVED_CAMPAIGNS-ben.")
+    return 0
+
+
+def _cmd_ingest_webaudit(args: argparse.Namespace) -> int:
+    """Kisvallalkozasok begyujtese Google-keresessel (1-2. talalati oldal)."""
+    engine = engines.ALL_ENGINES["web_audit"]
+    print(f"Engine: {engine.label}")
+    kifejezesek = engines.serp_kifejezesek(engine)
+    if args.limit_searches:
+        kifejezesek = kifejezesek[:args.limit_searches]
+    serp.ingest(engine, keresesek=kifejezesek, max_results=args.max_results,
+                dry=args.dry, refresh_days=args.refresh_days, force=args.force)
+    if not args.dry:
+        print("\n  A cegek `new` allapotban vannak. Kovetkezo ket lepes:")
+        print("    ./leadgen.sh enrich        # a weboldaluk letoltese")
+        print("    ./leadgen.sh webaudit      # SEO / modernizalas / funkciok")
+    return 0
+
+
+def _cmd_preview(args: argparse.Namespace) -> int:
+    """A levelek elonezete -- MEG NEM JOVAHAGYOTT kampanyhoz is.
+
+    Ket lepes, ket interpreteren: a scraper (3.12) osszerakja a sorokat a
+    DB-bol, a kuldo (3.9) rendereli a sablonjaival. A `templates.py`-t nem
+    importalhatjuk ide, ezert subprocess -- ugyanaz a minta, mint a
+    `send.mintalevel`-nel.
+    """
+    if args.mondatok:
+        # A NYITOMONDATOK ALAKONKENT -- a sablonirashoz ez a hasznosabb nezet:
+        # egyetlen mondat mindig rendben nez ki, a gond csak tobbet egyutt
+        # nezve latszik (CLAUDE.md, 2026-08-25).
+        alakok = export.preview_mondatok(args.campaign or "")
+        if not alakok:
+            print("Nincs nyitomondat egyetlen kesz leadnel sem.")
+            return 1
+        osszes = sum(n for _, _, n in alakok)
+        print(f"{len(alakok)} kulonbozo nyitomondat-alak, {osszes} kesz leaden "
+              f"(kampany: {args.campaign or 'mind'})")
+        print("  A valtozo resz (idezet, evszam) kicsillagozva.\n")
+        for kampany, minta, n in alakok:
+            print(f"  {n:>4}x  [{kampany}]")
+            print(f"        {minta}\n")
+        return 0
+
+    sorok = export.preview_sorok(campaign=args.campaign or "", limit=args.limit)
+    if not sorok:
+        print(f"Nincs kesz lead ehhez a kampanyhoz: {args.campaign or '(mind)'}")
+        print("  Mit nez: `ready` allapot + hasznalhato email + nincs tiltva.")
+        print("  Allapot: ./leadgen.sh report")
+        return 1
+
+    fajl = export.preview_kiiras(sorok)
+    print(f"{len(sorok)} lead elonezete  (kampany: {args.campaign or 'mind'}, "
+          f"fok: {args.stage})")
+    print(f"  A sorok ide kerultek: {fajl}")
+    print("  ⚠️ A data/leads.csv NEM valtozott, es ez a parancs SEMMIT nem kuld ki.\n")
+
+    proc = subprocess.run(
+        ["python3", "preview.py", "--leads", str(fajl.resolve()),
+         "--stage", args.stage],
+        cwd=config.SENDER_DIR, capture_output=True, text=True)
+    print(proc.stdout, end="")
+    if proc.returncode != 0:
+        print((proc.stderr or "").strip()[-500:])
+        return 1
+    return 0
+
+
+def _cmd_cegnevek(args: argparse.Namespace) -> int:
+    """A megszolitasba illesztheto cegnev (AI, olcso)."""
+    hiany = llm.kulcs_hianyzik(config.LLM_BULK_MODEL)
+    if hiany:
+        print(f"HIBA: {hiany}")
+        return 1
+    cegnev.feldolgoz(campaign=args.campaign or "", limit=args.limit,
+                     dry=args.dry)
+    return 0
+
+
+def _cmd_webaudit(args: argparse.Namespace) -> int:
+    webaudit.run(limit=args.limit, mind=args.all, dry=args.dry)
     return 0
 
 
@@ -782,6 +887,21 @@ def build_parser() -> argparse.ArgumentParser:
                     help="minden kereses fusson, a mar lefuttatottak is")
     lk.set_defaults(func=_cmd_ingest_lookalike)
 
+    wa = ing_sub.add_parser(
+        "webaudit",
+        help="kisvallalkozasok Google-keresessel (1-2. talalati oldal)")
+    wa.add_argument("--max-results", type=int, default=60,
+                    help="felso korlat a TELJES futasra (0 = MINDEN uj kereses)")
+    wa.add_argument("--limit-searches", type=int, default=0,
+                    help="ennyi keresokifejezest hasznaljon a lista elejerol "
+                         "(0 = mind)")
+    wa.add_argument("--dry", action="store_true", help="csak a terv -- NEM kolt")
+    wa.add_argument("--refresh-days", type=int, default=30,
+                    help="ennyi napnal regebbi kereses futhat ujra")
+    wa.add_argument("--force", action="store_true",
+                    help="minden kereses fusson, a mar lefuttatottak is")
+    wa.set_defaults(func=_cmd_ingest_webaudit)
+
     la = sub.add_parser(
         "lookalike",
         help="a hasonlo-ceg keresesek magjai (iparag + keresokifejezesek)")
@@ -915,6 +1035,43 @@ def build_parser() -> argparse.ArgumentParser:
     ws.add_argument("--dry", action="store_true",
                     help="csak megmutatja -- semmit nem ir")
     ws.set_defaults(func=_cmd_webshop)
+
+    wau = sub.add_parser(
+        "webaudit",
+        help="weboldal-audit: SEO-hiany / elavult oldal / uzleti funkciok")
+    wau.add_argument("--limit", type=int, default=0,
+                     help="ennyi ceget soroljon be (0 = MIND -- a lepes ingyenes)")
+    wau.add_argument("--all", action="store_true",
+                     help="a mar auditalt cegeket is ujra besorolja")
+    wau.add_argument("--dry", action="store_true",
+                     help="csak megmutatja -- semmit nem ir")
+    wau.set_defaults(func=_cmd_webaudit)
+
+    cn = sub.add_parser(
+        "cegnevek",
+        help="a megszolitasba illesztheto cegnev (AI, ~$0.0002/ceg)")
+    cn.add_argument("--campaign", metavar="NEV",
+                    help="csak ennek a kampanynak a cegei")
+    cn.add_argument("--limit", type=int, default=0,
+                    help="ennyi ceget nezzen at (0 = MIND)")
+    cn.add_argument("--dry", action="store_true",
+                    help="csak listazza a jelolteket -- NEM hiv modellt")
+    cn.set_defaults(func=_cmd_cegnevek)
+
+    pw = sub.add_parser(
+        "preview",
+        help="a TELJES levelek elonezete -- meg nem jovahagyott kampanyhoz is")
+    pw.add_argument("--campaign", metavar="NEV",
+                    help="pl. web_funkciok (uresen: minden kesz lead)")
+    pw.add_argument("--limit", type=int, default=5,
+                    help="ennyi leadet mutasson (alap: 5)")
+    pw.add_argument("--stage", default="cold",
+                    choices=("cold", "follow_up_1", "follow_up_2"),
+                    help="melyik fok levelet rendereld")
+    pw.add_argument("--mondatok", action="store_true",
+                    help="csak a nyitomondatok, ALAKONKENT osszesitve "
+                         "(sablonirashoz ez a hasznosabb nezet)")
+    pw.set_defaults(func=_cmd_preview)
 
     dev_parser = sub.add_parser("dev", help="fejlesztoi eszkozok")
     dev_sub = dev_parser.add_subparsers(dest="action", required=True)

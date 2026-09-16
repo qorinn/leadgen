@@ -92,6 +92,39 @@ APPROVED_CAMPAIGNS = {
     # a sablon szovegeben (altalanos ervenyu megfigyeles, sosem allitas a
     # cimzettrol) es abban, hogy iparagi mondat nelkuli lead nem megy ki.
     "ops_lookalike",
+    #
+    # ⚠️⚠️ A KET `ops_*` KAMPANY IDEIGLENESEN VAN MEG ITT -- 2026-09-14.
+    #
+    # Az engine-jeik KI VANNAK KAPCSOLVA (engines.py, felhasznaloi dontes:
+    # "tul nagy cegek"), es minden uj leadjuk `hold` allapotba kerult. Ami
+    # meg fut, az a MAR MEGKERESETT 50 ceg sorozata -- a kampany azert marad
+    # jovahagyva, hogy ok megkapjak a follow-upjukat.
+    #
+    # AZ UTOLSO COLD 2026-09-11-EN MENT KI, FU1_DELAY_DAYS=5, tehat az
+    # utolso follow-up 09-16-an esedekes. 09-17 UTAN ez a ket sor
+    # TOROLHETO -- addig a torlesuk csendben felbeszakitana 50 futo
+    # sorozatot. (TEENDOK.md 3.11)
+    #
+    # ⚠️ A TORLES UTAN a `templates.py` sablonjaikat NE vedd ki: a mar
+    # kikuldott levelek nyoma (`sent.csv` `template` mezoje) igy marad
+    # ertelmezheto, es a visszakapcsolas egyetlen sor.
+    #
+    # ─── A WEBOLDAL-AUDIT HAROM KAMPANYA (elesitve 2026-09-15) ───────────
+    #
+    # A felhasznalo mindharom ELSO levelet atirta a sajat hangjara, es a
+    # `./leadgen.sh preview --campaign <nev>` paranccsal valodi leadeken
+    # ellenorizte a rendered szoveget.
+    #
+    # ⚠️ AMI AZ ELESITESKOR MEG VAZLAT VOLT: mindharom kampany MASODIK
+    # levele (`*_follow_up_1`). Az elso cold utan 5 nappal esedekes
+    # (FU1_DELAY_DAYS), tehat a kikuldes nem varja meg -- de addig at kell
+    # nezni. TEENDOK.md 3.12.
+    #
+    # A harom kampany szogenkent kulon szovegkeszlet, mert harom kulon
+    # problemarol szol; a nyitomondatukat a `webaudit.py` meri, nem AI irja.
+    "seo_gap",
+    "web_modern",
+    "web_funkciok",
     # "dead_dev",   <- a szoveg atirasa utan
 }
 

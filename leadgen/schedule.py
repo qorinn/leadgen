@@ -58,7 +58,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import config
+from . import config, engines
 
 # A launchd bejegyzes azonositoja es helye. A forditott-domain nev a macOS
 # konvencioja; a `leadgen` vegzodes teszi felismerhetove a `launchctl list`
@@ -108,11 +108,71 @@ class LancEredmeny:
     kihagyott: list[str] = field(default_factory=list)
 
 
+# ⚠️ MELYIK LEPES MELYIK ENGINE-HEZ TARTOZIK. Ami nincs a tablazatban, az
+# KOZOS lepes (`enrich`, `guards`, `feedback`, `export`, ...) -- azok
+# forrastol es kampanytol fuggetlenul futnak.
+#
+# MIERT TABLAZAT, ES NEM `if` A LISTA KOZOTT: ugyanaz az indok, mint a
+# `cli._POTLAS_FORRASOK`-nal. Tablazatban a hiany LATSZIK (egy uj engine
+# felvetelekor egyetlen helyen kell vegignezni, mi tartozik hozza), es
+# tesztsor is ellenorizheti, hogy egy kikapcsolt engine ne koltsön.
+_ENGINE_LEPESEK = {
+    # ops_pain (Profession.hu allashirdetesek)
+    "ingest-ops-pain": "ops_pain",     # FIZETOS: Apify
+    "potlas-ops-pain": "ops_pain",
+    "resolve-domains": "ops_pain",     # FIZETOS: a lekerdezese `campaign =
+                                       # 'ops_pain'`-re van szurve
+    "score": "ops_pain",               # FIZETOS: AI. Csak `profession`
+                                       # forrasu ceget dolgoz fel.
+    "check-ads": "ops_pain",
+    "pozicio-cimek": "ops_pain",       # FIZETOS: AI, a hirdetes-cimekre
+    # ops_lookalike (Google-kereses az ops_pain fajdalmaibol)
+    "ingest-lookalike": "ops_lookalike",        # FIZETOS: Apify
+    "potlas-lookalike": "ops_lookalike",
+    "qualify-lookalike": "ops_lookalike",
+    "lookalike-seeds": "ops_lookalike",         # FIZETOS: AI
+    "lookalike-mondatok": "ops_lookalike",      # FIZETOS: AI
+    "ingest-lookalike-2": "ops_lookalike",      # FIZETOS: Apify
+    # A masodik `enrich` kizarolag a lookalike aznapi masodik korehez kell:
+    # nelkule nincs mit feldolgoznia, mert az elso enrich mar mindent vitt.
+    "enrich-2": "ops_lookalike",
+    "qualify-lookalike-2": "ops_lookalike",
+}
+
+
+def _bekapcsolt(engine_kulcs: str) -> bool:
+    """Fut-e meg ez az engine. ⚠️ EZ A `enabled` MASODIK, UJ JELENTESE.
+
+    2026-09-14-ig az `enabled` CSAK az `engines.get()`-et nyitotta meg, vagyis
+    a kezi CLI-parancsokat. A napi lanc viszont fixen felsorolta a lepeseket,
+    tehat egy kikapcsolt engine FIZETOS lepesei (Apify-kereses, AI-hivasok)
+    minden reggel tovabb futottak volna, es olyan leadekert fizetnenk, amiket
+    nem hasznalunk. Nem hibakent latszana, hanem sehogy: a lanc zolden fut.
+
+    Felhasznaloi dontes (2026-09-14): az `ops_pain` es az `ops_lookalike`
+    kikapcsolva -- tul nagy cegeket hoztak. Az `enabled=False` innentol a
+    napi lancbol is kiveszi a hozzajuk tartozo lepeseket.
+
+    ⚠️ AMIT EZ NEM ALLIT LE: a mar FUTO sorozatokat. Azokat a
+    `contract.APPROVED_CAMPAIGNS` es az `export` viszi tovabb, hogy aki mar
+    kapott elso levelet, megkapja a follow-upjat is. A ketto szandekosan
+    kulon kapcsolo (CLAUDE.md: "az `enabled` NEM a kuldes kapuja").
+    """
+    if not engine_kulcs:
+        return True                     # kozos lepes: mindig fut
+    engine = engines.ALL_ENGINES.get(engine_kulcs)
+    return bool(engine and engine.enabled)
+
+
 def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
     """A napi lanc lepesei, sorrendben.
 
     A SORREND NEM CSEREHETO FEL: minden lepes a megelozo kimenetebol dolgozik
     (uj ceg -> enrichelt ceg -> minositett ceg -> exportalt lead).
+
+    A KIKAPCSOLT ENGINE LEPESEI KIMARADNAK (`_bekapcsolt`). A kozos lepesek
+    (`enrich`, `guards`, `feedback`, `export`, ...) mindig futnak: azok
+    forrastol es kampanytol fuggetlenek.
     """
     out: list[Lepes] = []
 
@@ -143,6 +203,26 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
             "ingest-ops-pain", ["ingest", "ops-pain", "--max-results", "30"],
             "uj allashirdetesek a Profession.hu-rol (FIZETOS, keret: 30)"))
 
+        # FIZETOS LEPES: Google-kereses kisvallalkozasokra (`web_audit`).
+        #
+        # ⚠️ A KOLTSEGFEK A KERESESEK SZAMA (`--limit-searches`), NEM A
+        # TALALATOKE. ELES ESET (2026-09-12, az elso futas): a lepes
+        # `--max-results 60`-nal indult, es MIND A 96 kereses lefutott egy
+        # menetben, ~1800 talalattal.
+        #
+        # Az ok: a SERP-forras KOTEGELT (`Forras.kotegelt`), tehat minden
+        # kereses EGY actor-hivasba megy. A `max_results` keretet a kotegelt
+        # ag csak a `payload_koteg`-nek adja at -- a `serp.py` payloadja
+        # viszont fix darabszamot ker keresesenkent, tehat a keret NEM
+        # hatott. Nem dobott hibat, es a naplobol sem latszott.
+        #
+        # A `--limit-searches` viszont a kifejezes-listat vagja le MEG a
+        # hivas elott, tehat kotegelt futasnal is valodi fek: 10 kereses
+        # ~$0.05. A lista eleje fut eloszor (`engines.WEB_AUDIT_SEARCHES`).
+        out.append(Lepes(
+            "ingest-webaudit", ["ingest", "webaudit", "--limit-searches", "10"],
+            "kisvallalkozasok Google-keresessel (FIZETOS, keret: 10 kereses)"))
+
     out += [
         # INGYENES, es KOZVETLENUL az `ingest` UTAN a helye.
         #
@@ -168,6 +248,8 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # alapertelmezese miatt csak a Mapset potolna.)
         Lepes("potlas-ops-pain", ["ingest", "potlas", "--engine", "ops_pain"],
               "ugyanaz az allashirdetesekre (INGYENES)"),
+        Lepes("potlas-webaudit", ["ingest", "potlas", "--engine", "web_audit"],
+              "ugyanaz a kisvallalkozasi keresesekre (INGYENES)"),
         # FIZETOS, de nagysagrenddel olcsobb a tobbinel (~$0.0005/kereses).
         #
         # A MAGOKAT NEM ITT KESZITJUK: azok a `score` lepes utan jonnek
@@ -235,6 +317,26 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         Lepes("qualify-lookalike",
               ["qualify", "--engine", "ops_lookalike", "--limit", "50"],
               "a hasonlo cegek minositese (`enriched` -> `ready`/`review`)"),
+        # A `web_audit` cegek besorolasa. ⚠️ NEM a `qualify` vegzi (az egy
+        # kampanyra szur, ez harom kozott oszt) -- lasd
+        # `EngineDef.sajat_minosites` es `webaudit.py`.
+        #
+        # INGYENES: a mar letoltott HTML-bol dolgozik, nincs benne sem
+        # halozat, sem AI. Ezert nincs rajta szuk keret sem.
+        # ⚠️ NINCS KORLAT (`--limit 0`). A lepes ingyenes -- nincs benne sem
+        # halozat, sem AI --, tehat a korlat semmit nem vedett, viszont
+        # 2026-09-14-re 366 ceg torlodott fel besorolatlanul.
+        Lepes("webaudit", ["webaudit", "--limit", "0"],
+              "weboldal-audit: SEO-hiany / elavult oldal / uzleti funkciok"),
+        # FIZETOS (AI), de nagysagrenddel olcsobb mindennel: ~$0.0002/ceg,
+        # es CSAK az uj cegekre fut (`companies.name_raw` a gyorsitotar).
+        #
+        # ⚠️ AZ EXPORT ELOTT KELL LEFUTNIA: a nev a level ELSO SORABA kerul
+        # ("Tisztelt {nev}!"), es a sorba allitaskor mar ezt visszuk at a
+        # `leads.csv`-be. Ha kesobb futna, egy napig a nyers oldalcim menne
+        # ki megszolitaskent.
+        Lepes("cegnevek", ["cegnevek", "--limit", "100"],
+              "a megszolitasba illesztheto cegnev (AI, olcso)"),
         Lepes("dead-dev", ["enrich", "dead-dev", "--limit", "50"],
               "8.2: ki keszitette a weboldalt, es el-e meg"),
         Lepes("score", ["score", "--limit", "50"],
@@ -372,7 +474,11 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         export_argv += ["--limit", str(limit)]
     out.append(Lepes("export", export_argv,
                      "DB -> leads.csv (a kuldo innen dolgozik)"))
-    return out
+
+    # ⚠️ A KIKAPCSOLT ENGINE LEPESEI ITT ESNEK KI, EGY HELYEN. A lista fent
+    # TELJES marad: igy egy engine visszakapcsolasa egyetlen sor
+    # (`enabled=True`), es a lepesek sorrendje sem csuszik el kozben.
+    return [l for l in out if _bekapcsolt(_ENGINE_LEPESEK.get(l.nev, ""))]
 
 
 def napi_lanc(dry: bool = False, limit: int = 0, skip_ingest: bool = False) -> int:

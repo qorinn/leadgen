@@ -11,6 +11,8 @@ Minden itteni eset VALODI, elesben megfigyelt tevedesbol szarmazik.
 """
 from __future__ import annotations
 
+import pytest
+
 from leadgen import blocklist
 from leadgen.sources import profession
 
@@ -501,6 +503,7 @@ class TestNemFizetunkKetszer:
         assert "kesz |=" in forras, "a ket halmaz nem egyesul"
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestHirdetesFrissesseg:
     """Az ops_pain lead erteke MAGA a hirdetes -- ha az nem el, az allitas
     alapja tunt el.

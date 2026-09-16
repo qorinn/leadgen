@@ -178,6 +178,35 @@ class MapsSearch:
 
 
 @dataclass(frozen=True)
+class SerpSearch:
+    """Egy Google-kereses csoport: kifejezesek x telepulesek.
+
+    MIERT NEM UGYANAZ, MINT A `MapsSearch`: a Maps API-ja kulon mezoben kapja
+    a helyet (es sugarat szamol korulotte), a Google-kereses viszont EGY
+    szoveget kap -- a telepules a keresokifejezes RESZE ("autoszerviz
+    Debrecen"). A ketto ezert nem vonhato ossze.
+
+    ⚠️ A SORREND SZAMIT, ES A TELEPULES A KULSO CIKLUS. A napi lanc
+    koltsegkerete naponta nehany keresest enged, tehat a lista ELEJE fut le
+    eloszor. Telepulesenkent haladva egy varos vegigkeresese osszefuggo
+    halmazt ad; kifejezesenkent haladva minden varosbol lenne egy-ket ceg, es
+    egyik varos sem lenne kesz.
+
+    A `source_runs` dedup a kifejezes SZOVEGERE kulcsol, tehat ezek a
+    sztringek gyakorlatilag allandoak: egy atfogalmazott kifejezes UJ
+    keresesnek latszik, es ujra kifizetjuk gyakorlatilag ugyanazokat a
+    cegeket. Bovitsd a listat, de a meglevo elemeket ne ird at.
+    """
+    terms: tuple[str, ...]
+    locations: tuple[str, ...] = ()
+
+    def kifejezesek(self) -> tuple[str, ...]:
+        if not self.locations:
+            return tuple(self.terms)
+        return tuple(f"{t} {hely}" for hely in self.locations for t in self.terms)
+
+
+@dataclass(frozen=True)
 class EngineDef:
     key: str                 # belso azonosito, ez kerul a sources.source_type-ba
     label: str               # emberi nev a riportokban
@@ -186,6 +215,10 @@ class EngineDef:
     qualifier: Qualifier
     personalization: Callable[[QualifyResult, dict], str]
     maps_searches: tuple[MapsSearch, ...] = ()
+    # Google-keresesek (`sources/serp.py`). Az `ops_lookalike`-nal SZANDEKOSAN
+    # ures: ott a kifejezesek nem itt allnak, hanem az `ops_pain` cegek
+    # fajdalmaibol szarmaznak (`lookalike.keresesek()`).
+    serp_searches: tuple[SerpSearch, ...] = ()
     base_score: int = 20     # signal_score alapertek, ha bekerul
     enabled: bool = True
     # ⚠️ HA IGAZ, SZEMELYRE SZABAS NELKUL NEM MEHET KI LEVEL.
@@ -199,6 +232,19 @@ class EngineDef:
     # Merve (2026-09-10): 33 `ready` leadbol 13 igy allt. A felhasznalo
     # dontese, hogy azok ne menjenek ki, hanem emberi atnezesre varjanak.
     personalization_kotelezo: bool = False
+
+    # ⚠️ HA KI VAN TOLTVE, A KOZOS `qualify` NEM FUTTATHATO ERRE AZ ENGINE-RE.
+    #
+    # A `pipeline.run_qualify` egyetlen kampanyra szur (`where c.campaign =
+    # engine.campaign`), es a minosites vegen `ready`-t ir. A `web_audit`
+    # viszont HAROM kampany kozott oszt (`seo_gap` / `web_modern` /
+    # `web_funkciok`), es a szog dontese maga A minosites -- a ketto nem
+    # valaszthato szet.
+    #
+    # A mezo erteke annak a parancsnak a neve, ami helyette minosit. E nelkul
+    # egy `qualify --engine web_audit` CSENDBEN rossz eredmenyt adna: minden
+    # ceg `ready` lenne, a placeholder kampannyal es ures nyitomondattal.
+    sajat_minosites: str = ""
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -402,10 +448,26 @@ OPS_PAIN = EngineDef(
     campaign="ops_pain",
     best_offer="webapp",
     base_score=40,          # a terv legerosebb engine-je
-    # BEKAPCSOLVA 2026-09-07: a sablonok elkeszultek (a felhasznalo atirta
-    # mind a harmat), es a kampany bekerult a `contract.APPROVED_CAMPAIGNS`-be.
-    # A `score` AI-utvonala mar korabban is minositette ezeket a cegeket.
-    enabled=True,
+    # ⚠️ KIKAPCSOLVA 2026-09-14 -- FELHASZNALOI DONTES, NEM TECHNIKAI OK.
+    #
+    # Szo szerint: "tul nagy cegek vannak az ops_ kampanyokban es nem
+    # szeretnek ilyen corporate bs-be belekerulni". Az allashirdetest fizeto
+    # ceg definicio szerint nagyobb, mint a `web_audit` celcsoportja (helyi
+    # kisvallalkozas), tehat ez a forras szerkezetileg hozza a nagy cegeket.
+    #
+    # AMIT A KIKAPCSOLAS JELENT (2026-09-14 ota): az `engines.get()` elzarja
+    # a kezi parancsokat, ES a napi lanc is kihagyja a hozza tartozo
+    # lepeseket (`schedule._ENGINE_LEPESEK`) -- koztuk a fizetoseket:
+    # Profession-ingest, domain-feloldas, `score` (AI), `pozicio-cimek` (AI).
+    #
+    # AMIT NEM JELENT: a mar FUTO sorozatok leallitasat. A kampany
+    # SZANDEKOSAN bent marad a `contract.APPROVED_CAMPAIGNS`-ben, amig a mar
+    # megkeresett cegek meg nem kapjak a follow-upjukat (az utolso cold
+    # 2026-09-11, FU1_DELAY_DAYS=5, tehat 09-17 utan vehetok ki). Ez a ketto
+    # kulon kapcsolo -- lasd CLAUDE.md: "az `enabled` NEM a kuldes kapuja".
+    #
+    # VISSZAKAPCSOLAS: ez az egy sor. A kod, a sablonok es a magok megvannak.
+    enabled=False,
     qualifier=Qualifier(
         require_any=_OPS_PAIN_REQUIRE,
         exclude_hard=_OPS_PAIN_EXCLUDE,
@@ -503,12 +565,20 @@ OPS_LOOKALIKE = EngineDef(
     # gyujtson, es lassuk, ha hibara fut - a kuldesbe meg nem kell hozzaadni
     # az eredmenyeket".
     #
-    # ⚠️ AZ `enabled` NEM A KULDES KAPUJA. Ez csak az `engines.get()`-et
-    # nyitja meg (CLI-parancsok). A kuldest a `contract.APPROVED_CAMPAIGNS`
-    # zarja, amiben az `ops_lookalike` SZANDEKOSAN nincs benne -- es tesztsor
-    # rogziti a jovahagyott halmazt, tehat a bekerulese kimondott dontes lesz,
-    # nem egy `enabled=True` mellekhatasa.
-    enabled=True,
+    # ⚠️ KIKAPCSOLVA 2026-09-14, az `ops_pain`-nel EGYUTT es UGYANAZERT.
+    #
+    # Ez az engine az `ops_pain` fajdalmaibol szarmaztat kereseseket, tehat
+    # ugyanabba a meretsavba talal bele -- a forras-ceg nagy, a hasonlo ceg
+    # is az lesz. A magok (`lookalike_seeds`) es a 316 mar begyujtott lead
+    # MEGMARAD: `hold` allapotba kerulnek, nem torlodnek.
+    #
+    # ⚠️ AZ `enabled` KET DOLGOT ZAR, ES EGYET NEM. Zarja az
+    # `engines.get()`-et (kezi parancsok) es a napi lanc lepeseit
+    # (`schedule._ENGINE_LEPESEK`: kereses, `lookalike-seeds`,
+    # `lookalike-mondatok` -- ebbol harom FIZETOS). NEM zarja a kuldest: azt
+    # a `contract.APPROVED_CAMPAIGNS` dönti el, es a mar futo sorozatok
+    # kedveert az meg egy ideig bent marad.
+    enabled=False,
     qualifier=Qualifier(
         # Az ELOSZURES: olyan jeleket keresunk a ceg sajat weboldalan, amik
         # mukodesi osszetettsegre utalnak. NEM a fajdalom bizonyiteka -- csak
@@ -531,11 +601,290 @@ OPS_LOOKALIKE = EngineDef(
 )
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+#  5. WEB AUDIT  --  SEO-hiany / elavult oldal / hianyzo uzleti funkciok
+# ═══════════════════════════════════════════════════════════════════════════
+# Celcsoport: KISVALLALKOZAS, akinek van weboldala, es abbol el is akar egy
+# kicsit tobbet kihozni. Nem nagy rendszert adunk el, hanem egyszeru, olcson
+# megterulo dolgokat: keresobeli lathatosag, modern oldal, ajanlatkero urlap,
+# arkalkulator.
+#
+# FORRAS: Google-kereses, a talalati lista ELSO KET OLDALA (`sources/serp.py`,
+# `TALALAT_KERESESENKENT = 20`). A kereses maga a leadforras ES a bizonyitek
+# egyik fele: aki a 2. oldalon all a sajat szakmajara, arrol BIZONYITHATO,
+# hogy a keresoben nem lathato.
+#
+# ⚠️ MIERT HAROM KAMPANY EGY ENGINE-BEN -- ES MIERT NEM HAROM ENGINE:
+#
+# Egy talalati oldalpar ~20 ceg. Ha csak a 2. oldal SEO-hianyat arulnank, a
+# tobbi 10-15 ceget kidobnank, pedig mar kifizettuk a keresest, a crawlt es
+# az idot. A HAROM SZOG UGYANABBOL A LETOLTOTT HTML-BOL dol el, nulla plusz
+# koltseggel -- a kerdes nem az, hogy "jo lead-e", hanem hogy "MIVEL lehet
+# megkeresni".
+#
+# A szog dontese ITT maga A MINOSITES (ezert `sajat_minosites`): a
+# `pipeline.run_qualify` egyetlen kampanyra szur es egyetlen kimenetet ismer,
+# ez viszont harom kampany kozott oszt. A logika a `leadgen/webaudit.py`-ban
+# van; ez a blokk csak az ADAT.
+#
+# ⚠️ AI NINCS BENNE, ES EZ TUDATOS DONTES. Minden jel a letoltott HTML-bol
+# MERHETO teny (hianyzo viewport meta, copyright ev, urlap megleteé, talalati
+# helyezes). Egy AI-besorolas ugyanezt a dontest hozna, csak fizetve, lassabban
+# es hallucinacio-kockazattal -- ugyanaz az indok, amit a `Qualifier`
+# docstringje mond ki. A besorolas MERHETO helyessege a tesztekben all
+# (`tests/test_webaudit.py`), nem egy modell hangulataban.
+
+# A HAROM SZOG -> a kampany, ami rendereli. A `webaudit.py` ezt hasznalja;
+# a placeholder (`web_audit`) sosem rendereli level -- lasd az EngineDef-et.
+WEB_AUDIT_KAMPANYOK = {
+    "seo": "seo_gap",
+    "modern": "web_modern",
+    "funkciok": "web_funkciok",
+}
+
+# ⚠️ VERSENYTARS. Aki ezt arulja, annak a SAJAT szakmajat adnank el -- es a
+# level nem kinos, hanem nevetseges lenne. A Google-talalatok kozt ezek
+# biztosan elofordulnak: egy "weboldal keszites Debrecen" tipusu oldal
+# pontosan ugyanarra a varosnevre optimalizal, mint a celcsoportunk.
+#
+# Ezek `exclude_hard`-ok, tehat suppressionbe visznek (`competitor`) -- ez az
+# egyetlen hely, ahol a megorzo leadmodell szerint is szabad veglegesen
+# kizarni (CLAUDE.md: "bizonyithato kozvetlen versenytars").
+_WEB_AUDIT_VERSENYTARS = (
+    "weboldal keszites", "weboldalkeszites", "honlapkeszites", "honlap keszites",
+    "weboldal fejlesztes", "webfejlesztes", "webshop keszites",
+    "webaruhaz keszites", "webdesign", "web design", "webstudio",
+    "keresooptimalizalas", "keresooptimalizalt", "seo szolgaltatas",
+    "seo szakerto", "seo audit", "seo optimalizalas", "linkepites",
+    "online marketing ugynokseg", "digitalis ugynokseg", "reklamugynokseg",
+    "marketing ugynokseg", "google ads kezeles", "hirdeteskezeles",
+    "szoftverfejlesztes", "alkalmazasfejlesztes", "applikaciofejlesztes",
+    "egyedi szoftver", "tarhely szolgaltatas", "domain regisztracio",
+)
+
+# ⚠️ NEM CEG (portal, hiroldal, katalogus, intezmeny) -- ES EZ NEM
+# VERSENYTARS-KIZARAS.
+#
+# A Google talalati lista nem csak cegeket ad. Az olcso eloszures
+# (`serp._ceg_e`) a tiltolistat es a melyen linkelt aloldalakat fogja meg, de
+# egy hiroldal vagy egy onkormanyzati oldal a sajat domainjen atmegy rajta.
+#
+# MIERT NEM `exclude_soft`: a `Qualifier.check` a cimben/menuben allo gyenge
+# jelet EROS jelle lepteti elo, es onnan a `exclude_means_competitor` miatt
+# `competitor` suppression lenne belole. Egy hirportal viszont NEM
+# versenytars -- a megorzo leadmodell szerint ilyenkor `scored` jar (polc),
+# nem vegleges tiltas. A `webaudit.py` ezert kulon, a CIM/MENU szovegen
+# nezi ezt a listat.
+WEB_AUDIT_NEM_CEG = (
+    "hirportal", "hiroldal", "mediaajanlat", "hirdessen nalunk",
+    "cegkereso", "cegadatbazis", "ceglista", "aprohirdetes", "allasportal",
+    "szerkesztoseg", "foszerkeszto", "impresszum: szerkeszto",
+    "onkormanyzat", "polgarmesteri hivatal", "tankerulet", "jaras hivatal",
+    "wikipedia", "arosszehasonlito", "arukereso",
+)
+
+# A KERESESEK. ⚠️ A LISTA ELEJE FUT LE ELOSZOR, es a napi keret naponta
+# nehany keresest enged -- tehat a sorrend a PRIORITAS.
+#
+# MIERT EZEK A SZAKMAK: olyan kisvallalkozasok, ahol (1) a weboldal tenyleg
+# ugyfelet hoz, (2) van nehany szazezer forintnyi fejlesztesi kerete, es
+# (3) a keresoben valodi verseny van -- tehat a 2. oldal tenyleg veszteseg.
+# Ahol az ugyfel ugyis ajanlasbol jon, ott a SEO-erv nem all meg.
+#
+# ⚠️ ITT NINCS SZOFTVER/UGYNOKSEG/WEBFEJLESZTES SZAKMA, es ez nem veletlen:
+# ugyanaz a hiba, mint a `lookalike._TILTOTT_IPARAG`-nal -- a sajat
+# versenytarsainkra koltenenk keresest, crawlt es idot.
+#
+# ⚠️ A MEGLEVO KIFEJEZESEKET NE IRD AT, CSAK BOVITSD A LISTAT. A `source_runs`
+# dedup a kifejezes SZOVEGERE kulcsol: egy atfogalmazott kifejezes UJ
+# keresesnek latszik, es ujra kifizetjuk gyakorlatilag ugyanazokat a cegeket.
+WEB_AUDIT_VAROSOK = (
+    "Budapest", "Debrecen", "Szeged", "Pécs",
+    "Győr", "Miskolc", "Nyíregyháza", "Kecskemét",
+)
+
+WEB_AUDIT_SEARCHES = (
+    SerpSearch(
+        terms=(
+            "autószerviz", "fogászat", "ügyvédi iroda", "könyvelő iroda",
+            "kertépítés", "klímaszerelés", "bútorasztalos", "költöztetés",
+            "redőny és árnyékoló", "medenceépítés", "takarítócég",
+            "autósiskola",
+        ),
+        locations=WEB_AUDIT_VAROSOK,
+    ),
+    # ─── BERLES ES KOLCSONZES (felhasznaloi valasztas, 2026-09-14) ────────
+    # Itt a foglalasi rendszer es a keszlet-nyilvantartas TERMESZETES eladas,
+    # nem ramenos pitch: aki gepet ad berbe, annak a szabad idopont es a
+    # darabszam a napi problemaja. Ezek tipikusan 3-15 fos cegek.
+    SerpSearch(
+        terms=(
+            "szerszámkölcsönző", "gépkölcsönző", "sátorbérlés",
+            "rendezvénytechnika bérlés", "buszbérlés", "utánfutó kölcsönző",
+            "tárolóbérlés",
+        ),
+        locations=WEB_AUDIT_VAROSOK,
+    ),
+    # ─── RENDEZVENY ES ELLATAS ───────────────────────────────────────────
+    # A rendelesfelvetel es az arajanlat-keszites megy a legtobbszor kezzel.
+    SerpSearch(
+        terms=("catering", "rendezvényszervező", "nyomda", "varroda"),
+        locations=WEB_AUDIT_VAROSOK,
+    ),
+    # ─── SZAKIPARI KIVITELEZOK ───────────────────────────────────────────
+    # ⚠️ SZANDEKOSAN A LISTA VEGEN: ez a legnagyobb volumenu, de a
+    # leggyengebb illeszkedesu csomag. Sok kozottuk az egyszemelyes
+    # vallalkozas, akinek nincs kerete rendszerre -- a sorrend miatt csak
+    # akkor kerulnek sorra, ha a jobb csomagok mar lefutottak.
+    SerpSearch(
+        terms=(
+            "burkoló", "tetőfedő", "nyílászáró beépítés", "kőműves",
+            "festő mázoló", "kazánszerviz",
+        ),
+        locations=WEB_AUDIT_VAROSOK,
+    ),
+)
+
+
+# ═══ IPARAG -> MELYIK ONLINE FUNKCIO HIANYA SZAMIT ITT ═════════════════════
+#
+# ⚠️ EZ A TABLA DONTI EL, MIROL SZOL A LEVEL -- ES AZT IS, HOGY EGYALTALAN
+# MEGY-E LEVEL.
+#
+# A `webaudit` harom funkcio hianyat meri (ajanlatkero, kalkulator,
+# idopontfoglalas), de a harom NEM egyforman relevans. Egy ugyvedi irodanal az
+# "arkalkulator hianya" nevetseges nyitomondat; egy koltoztetonel viszont pont
+# az a horog. Ezert nem a hianyok SZAMA dont, hanem az, hogy az adott
+# szakmaban ERTELMES-e a hiany.
+#
+# Merve (2026-09-14, a 300 szog nelkuli cegen): iparag-tudatos kapuval 143 ceg
+# valik megszolithatova, 67 pedig helyesen marad a polcon, mert nala minden
+# RELEVANS funkcio megvan. Kulonbsegtetel nelkul mind a 226 kapna levelet --
+# koztuk sok olyan, akinek a levele erolteteten hangzana.
+#
+# A SORREND PRIORITAS: a level azt a funkciot nevezi meg, ami a listaban
+# elobb all es hianyzik.
+#
+# Ismeretlen iparagnal (pl. egy regi lookalike-keresesbol bekerult ceg) a
+# tabla nem dont: ott marad a szigoru alapeset, vagyis csak a TELJESEN
+# hianyzo urlap nyit szoget.
+IPARAG_FUNKCIOK: dict[str, tuple[str, ...]] = {
+    # idopont-vezerelt szakmak
+    "autószerviz": ("foglalas", "ajanlatkero"),
+    "fogászat": ("foglalas",),
+    "autósiskola": ("foglalas", "ajanlatkero"),
+    "kazánszerviz": ("foglalas", "ajanlatkero"),
+    # ahol az ar nagysagrendje a kerdes
+    "költöztetés": ("kalkulator", "ajanlatkero"),
+    "klímaszerelés": ("kalkulator", "ajanlatkero"),
+    "medenceépítés": ("kalkulator", "ajanlatkero"),
+    "redőny és árnyékoló": ("kalkulator", "ajanlatkero"),
+    "takarítócég": ("kalkulator", "ajanlatkero"),
+    "nyílászáró beépítés": ("kalkulator", "ajanlatkero"),
+    "burkoló": ("kalkulator", "ajanlatkero"),
+    "tetőfedő": ("kalkulator", "ajanlatkero"),
+    "kőműves": ("kalkulator", "ajanlatkero"),
+    "festő mázoló": ("kalkulator", "ajanlatkero"),
+    # ahol a munka egyedi, tehat elobb beszelni kell rola
+    "kertépítés": ("ajanlatkero", "kalkulator"),
+    "bútorasztalos": ("ajanlatkero",),
+    "könyvelő iroda": ("ajanlatkero",),
+    "ügyvédi iroda": ("ajanlatkero",),
+    "varroda": ("ajanlatkero",),
+    "nyomda": ("ajanlatkero", "kalkulator"),
+    "catering": ("ajanlatkero", "kalkulator"),
+    "rendezvényszervező": ("ajanlatkero",),
+    # berles: a SZABAD IDOPONT a termek, tehat a foglalas az elso
+    "szerszámkölcsönző": ("foglalas", "ajanlatkero"),
+    "gépkölcsönző": ("foglalas", "ajanlatkero"),
+    "sátorbérlés": ("foglalas", "ajanlatkero"),
+    "rendezvénytechnika bérlés": ("foglalas", "ajanlatkero"),
+    "buszbérlés": ("foglalas", "ajanlatkero"),
+    "utánfutó kölcsönző": ("foglalas", "ajanlatkero"),
+    "tárolóbérlés": ("foglalas", "ajanlatkero"),
+}
+
+
+def iparag_a_kifejezesbol(term: str) -> str:
+    """Melyik szakmara kerestunk. Ures sztring, ha nem ismerjuk fel.
+
+    A keresokifejezes alakja `"<szakma> <varos>"`, mert MI allitottuk ossze
+    (`SerpSearch.kifejezesek()`), tehat nem kell talalgatni: a leghosszabb
+    illeszkedo szakma-nev nyer. A hosszusag szerinti sorrend azert kell, hogy a
+    "redőny és árnyékoló" ne akadjon el egy rovidebb, vele kezdodo neven.
+    """
+    lapos = fold(term or "").strip()
+    if not lapos:
+        return ""
+    for szakma in sorted(IPARAG_FUNKCIOK, key=len, reverse=True):
+        if lapos.startswith(fold(szakma)):
+            return szakma
+    return ""
+
+
+def _web_audit_personalization(q: QualifyResult, row: dict) -> str:
+    """A nyitomondatot a `webaudit.py` allitja elo, nem ez a fuggveny.
+
+    MIERT URES: a mondat a MEGTALALT JELEKBOL szuletik (hanyadik talalati
+    oldal, melyik kifejezesre, mi hianyzik az oldalrol) -- azokat viszont
+    csak a letoltott HTML es a SERP-helyezes egyutt adja, amihez ennek a
+    visszahivasnak nincs hozzaferese (`(QualifyResult, dict)`, DB nelkul).
+
+    A mezo azert van kitoltve, mert az `EngineDef` megkoveteli. Ha valaki
+    megis a kozos `qualify`-t futtatna erre az engine-re, a `sajat_minosites`
+    mezo miatt beszedes hibat kap -- nem ures mondatot.
+    """
+    return (row.get("_audit_mondat") or "").strip()
+
+
+WEB_AUDIT = EngineDef(
+    key="web_audit",
+    label="Weboldal-audit (SEO / modernizalas / uzleti funkciok)",
+    # ⚠️ EZ PLACEHOLDER KAMPANY, ES SOSEM RENDEREL LEVELET. Az ingest ezt irja
+    # be, a `webaudit.py` pedig lecsereli a nyertes szog kampanyara
+    # (`WEB_AUDIT_KAMPANYOK`). Aki meg nem ment at az auditon, ebben all --
+    # igy a riportban LATSZIK, hany ceg var meg besorolasra.
+    #
+    # Nincs a `templates.CAMPAIGNS`-ben es nincs az `APPROVED_CAMPAIGNS`-ben
+    # sem, tehat ha valahogy mégis exportra kerulne, az export megallitja.
+    campaign="web_audit",
+    best_offer="website",
+    # Gyengebb jel, mint az `ops_pain` (40) idezett fajdalma, de erosebb, mint
+    # a `ops_lookalike` (25) feltetelezese: itt a ceg SAJAT oldalarol merunk.
+    base_score=30,
+    enabled=True,
+    # A minositest a `webaudit.py` vegzi -- lasd a mezo kommentjet.
+    sajat_minosites="webaudit",
+    qualifier=Qualifier(
+        # ⚠️ URES, ES `min_hits=0`: nincs olyan kulcsszo, amit egy
+        # kisvallalkozas oldalan MEG KELL talalni. Barmelyik szakma jo lehet;
+        # a kerdes csak az, hogy van-e megszolithato problema (azt a
+        # `webaudit.py` meri). A qualifier itt KIZAROLAG versenytars-kaput ad.
+        require_any=(),
+        min_hits=0,
+        exclude_hard=_WEB_AUDIT_VERSENYTARS,
+        exclude_means_competitor=True,
+    ),
+    personalization=_web_audit_personalization,
+    serp_searches=WEB_AUDIT_SEARCHES,
+)
+
+
+def serp_kifejezesek(engine: EngineDef) -> tuple[str, ...]:
+    """Az engine osszes Google-keresese, sorrendben, ismetles nelkul."""
+    ki: list[str] = []
+    for keres in engine.serp_searches:
+        for kif in keres.kifejezesek():
+            if kif not in ki:
+                ki.append(kif)
+    return tuple(ki)
+
+
 # ─── Nyilvantartas ─────────────────────────────────────────────────────────
 
 ALL_ENGINES: dict[str, EngineDef] = {
     e.key: e for e in (AGENCY_PARTNER, FIELD_SERVICE, OPS_PAIN,
-                       OPS_LOOKALIKE)
+                       OPS_LOOKALIKE, WEB_AUDIT)
 }
 
 

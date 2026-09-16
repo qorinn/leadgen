@@ -79,6 +79,24 @@ APIFY_MAPS_ARAK: dict[str, float] = {
 # a Maps arai -- kulon actorok, kulon dijszabas (ellenorizve 2026-08-22).
 APIFY_TALALAT_USD = 0.005
 
+# A SERP (Google kereses) actorok ara KERESESENKENT. Ugyanaz a minta, mint az
+# `APIFY_MAPS_ARAK`-nal: az actor a `.env`-bol jon, tehat egy fix szam a
+# becslesben CSENDBEN HAZUDNA.
+#
+# ⚠️ ELES PELDA (2026-09-14): a `serp.ingest --dry` bedrotozott $0.0005-tel
+# szamolt (a scraperlink ara), kozben a `SERP_ACTOR` mar az Apify sajatjara
+# volt allitva -- vagyis a becsles KILENCSZER kevesebbet mutatott a
+# valosagnal. 136 keresesnel ez $0,07 helyett $0,61.
+APIFY_SERP_ARAK: dict[str, float] = {
+    "apify/google-search-scraper": 0.0045,
+    "scraperlink/google-search-results-serp-scraper": 0.0005,
+}
+
+
+def serp_kereses_usd(actor: str) -> float | None:
+    """Egy Google-kereses ara az adott actornal. None, ha ismeretlen actor."""
+    return APIFY_SERP_ARAK.get(actor)
+
 
 def maps_talalat_usd(actor: str) -> float | None:
     """Egy Google Maps talalat ara az adott actornal. None, ha ismeretlen.

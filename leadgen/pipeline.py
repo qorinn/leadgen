@@ -442,6 +442,22 @@ def run_qualify(engine: EngineDef, limit: int = 0, verbose: bool = True) -> dict
     egyezes a mar letoltott oldalon), tehat nincs ok korlatozni -- a korlat
     csak feltorlodast okozna.
     """
+    # ⚠️ VAN ENGINE, AMIT NEM EZ MINOSIT -- ES A CSENDES FUTAS ITT ARTANA.
+    #
+    # Ez a fuggveny EGY kampanyra szur (`where c.campaign = engine.campaign`)
+    # es a vegen `ready`-t ir. A `web_audit` viszont HAROM kampany kozott
+    # oszt (SEO / modernizalas / uzleti funkciok), es a szog kivalasztasa
+    # maga a minosites -- azt a `webaudit.py` vegzi.
+    #
+    # Egy `qualify --engine web_audit` e nelkul lefutna, es minden ceget
+    # `ready`-be tenne a PLACEHOLDER kampannyal (`web_audit`) es URES
+    # nyitomondattal. Nem dobna hibat: a leadek egyszeruen rossz allapotban
+    # allnanak, es az export "jova nem hagyott kampany"-kent hagyna ki oket.
+    if engine.sajat_minosites:
+        raise SystemExit(
+            f"HIBA: a(z) {engine.key!r} engine-t nem a kozos `qualify` minositi.\n"
+            f"  Helyette: ./leadgen.sh {engine.sajat_minosites}")
+
     stats = {"vizsgalt": 0, "ready": 0, "versenytars": 0, "atnezendo": 0,
              "nem_fit": 0, "nincs_email": 0, "altalanos_level": 0}
 

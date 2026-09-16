@@ -70,6 +70,7 @@ class TestKisbetusites:
         assert pozicio.kisbetusit(cim) == vart
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestLancIntegracio:
     def test_a_lepes_az_EXPORT_ELE_kerul(self):
         """⚠️ Az export a `title_clean`-bol veszi a cimet, ha van. Ha ez a

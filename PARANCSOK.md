@@ -51,6 +51,9 @@ mutatja, hogy fogy a sor:
 > a `compass/crawler-google-places` ($0,006/találat). A `--dry` mindig kiírja,
 > melyik fut és mennyibe kerülne. Actort váltani nem futtatja újra a már
 > elvégzett kereséseket — arra a `--force` való.
+| `ingest webaudit` | kisvállalkozások Google-kereséssel (az 1–2. találati oldal) |
+| `ingest webaudit --dry` | megmutatja, mire keresne rá — nem költ |
+| `ingest webaudit --limit-searches 5` | csak az első N keresőkifejezés |
 | `ingest lookalike` | hasonló cégek Google-kereséssel (az ops_pain fájdalmaiból) |
 | `ingest lookalike --dry` | megmutatja, mit keresne — nem költ |
 | `lookalike seeds` | keresőkifejezések készítése a mai fájdalmakból (AI, olcsó) |
@@ -64,6 +67,7 @@ mutatja, hogy fogy a sor:
 | `fix-names --dry` | megmutatja, mit írna át |
 | `ingest potlas` | **ingyenes** — a már kifizetett, de feldolgozatlan Maps-találatok pótlása |
 | `ingest potlas --engine ops_pain` | ugyanaz az álláshirdetésekre |
+| `ingest potlas --engine web_audit` | ugyanaz a kisvállalkozói keresésekre |
 | `ingest potlas --dry` | megmutatja, mit pótolna — nem ír |
 
 > **Mi az a `potlas`?** Mindent összeszed, amit **már kifizettünk, de nem
@@ -289,7 +293,14 @@ LLM_QUALITY_MODEL=claude-haiku-4-5     # claude-*       → Anthropic
 > ([leadgen/contract.py](leadgen/contract.py)) a kapu — csak az ott felsorolt
 > kampányok exportálódnak.
 
-## Álláshirdetés-forrás — Profession.hu (9. szakasz)
+## Álláshirdetés-forrás — Profession.hu (9. szakasz)  *(KIKAPCSOLVA)*
+
+> **⚠️ 2026-09-14 óta az `ops_pain` engine `enabled=False`.** Az alábbi
+> parancsok beszédes hibával megállnak, a napi lánc pedig kihagyja a
+> lépéseiket (`ingest-ops-pain`, `resolve-domains`, `score`, `check-ads`,
+> `pozicio-cimek`) — ezek fele fizetős volt. Visszakapcsolás:
+> `leadgen/engines.py` → `enabled=True`.
+
 
 | Parancs | Mit csinál |
 |---|---|
@@ -404,6 +415,96 @@ hitelezővédelmi célt írnak elő). Kézi vagy importált adat.
 
 > **A `webshop_growth` sablon VÁZLAT** — amíg nincs az `APPROVED_CAMPAIGNS`
 > listában, ezek a leadek nem exportálódnak.
+
+## Cégnevek tisztítása (14. szakasz)
+
+| Parancs | Mit csinál |
+|---|---|
+| `cegnevek --dry` | listázza, melyik nevet nézné meg — **nem hív modellt** |
+| `cegnevek` | a megszólításba illeszthető alak (AI, ~$0.0002/cég) |
+| `cegnevek --campaign web_funkciok` | csak egy kampány cégei |
+
+> **Miért kell?** A Google-találat **címe** nem cégnév: „SZG Egyedi bútorgyártás
+> Győr és környéke", „Kertépítés, Kerttervezés, öntözőrendszer". Ez a levél
+> első sorába kerülne: „Tisztelt …!".
+
+> **A modell csak rövidíthet.** Minden kimeneti szót visszakeresünk a
+> bemenetben vagy a domainben; ami nem onnan jön, azt elvetjük. Ha nincs
+> használható név, a levél semleges megszólítással indul — nem találunk ki
+> nevet.
+
+> **Csak az új cégekre fut.** A `companies.name_raw` a gyorsítótár: amit
+> egyszer megnéztünk, arra nem hívunk újra modellt. A napi lánc `cegnevek`
+> lépése naponta 100 céget néz át.
+
+## Levél-előnézet — a sablonírás közben (14. szakasz)
+
+| Parancs | Mit csinál |
+|---|---|
+| `preview --campaign web_funkciok` | 5 valódi lead TELJES levele, a képernyőre |
+| `preview --campaign seo_gap --limit 2` | ennyi leadet mutasson |
+| `preview --campaign web_modern --stage follow_up_1` | a 2. levél előnézete |
+| `preview` | kampány nélkül: a legjobb pontszámú kész leadek |
+| `preview --campaign X --mondatok` | **csak a nyitómondatok**, alakonként összesítve |
+
+> **A `--mondatok` a sabloníráshoz való.** Egyetlen levél mindig rendben néz
+> ki; a gond csak több kimenetet egyszerre nézve látszik. Ez a nézet a 224
+> leadet néhány sorra vonja össze, és megmutatja, melyik mondat hány céget
+> érint — a sablon szövegét ehhez a néhány alakhoz kell hangolni, mert a
+> mondat és a következő bekezdés együtt alkot egy gondolatot.
+
+> **Miért van erre külön parancs?** A küldő a `leads.csv`-ből dolgozik, abba
+> pedig csak **jóváhagyott** kampány kerül. Amíg a szöveget írod, a kampány
+> még nincs jóváhagyva — tehát a `preview.py` üres kézzel állt volna.
+> Jóváhagyni viszont pont a kész szöveg előtt nem szabad: a másnap reggeli
+> lánc `export` lépése csendben sorba állítaná a vázlat szöveggel készülő
+> leveleket.
+
+> **Ez a parancs nem küld, és a `leads.csv`-hez sem nyúl.** A sorokat külön
+> fájlba írja (`cache/preview-leads.csv`), és azt rendereli a küldő
+> sablonjaival. Tesztsor őrzi, hogy sose írhasson a `leads.csv`-be.
+
+## Weboldal-audit — SEO / modernizálás / üzleti funkciók (14. szakasz)
+
+| Parancs | Mit csinál |
+|---|---|
+| `ingest webaudit` | **fizetős** — Google-keresés szakmára és városra (~$0,005/keresés) |
+| `webaudit --dry` | megmutatja a besorolást — **nem ír** |
+| `webaudit` | élesben: a letöltött oldalak besorolása három szög közé |
+| `webaudit --all` | a már auditált cégeket is újra besorolja |
+| `report --campaign seo_gap` | a kampány cégei + a jóváhagyási állapot |
+
+> **Mit csinál?** Rákeres egy szakmára egy városban („autószerviz Debrecen"),
+> és a találati lista **első két oldalát** hozza be. A cégek weboldalát az
+> `enrich` letölti, a `webaudit` pedig eldönti, mivel lehet őket megkeresni:
+> **SEO-hiány** (a 2. oldalon vannak), **elavult oldal** (telefonon
+> használhatatlan, régi rendszer, Flash) vagy **hiányzó üzleti funkciók**
+> (nincs ajánlatkérő, kalkulátor, időpontfoglalás).
+
+> **Nincs benne AI.** Minden jel mérhető tény a letöltött HTML-ből, a
+> helyezés pedig a keresésből. Ezért ingyenes, és bármikor újrafuttatható —
+> egy detektor javítása után a `--all` az egész állományt átsorolja.
+
+> **A `qualify` erre az engine-re NEM fut.** Ez a modul maga minősít (három
+> kampány között oszt), ezért a `qualify --engine web_audit` beszédes hibával
+> megáll: `./leadgen.sh webaudit`.
+
+> **A funkció-hiány szakmafüggő.** Az `engines.IPARAG_FUNKCIOK` tábla mondja
+> meg, melyik szakmában melyik hiány számít (ügyvédi iroda: ajánlatkérő;
+> költöztetés: árkalkulátor; kölcsönző: időpontfoglalás). Ahol minden releváns
+> funkció megvan, a cég a polcon marad. Új keresőkifejezéshez **kötelező**
+> tábla-sort is felvenni, különben a kifizetett keresésből sosem lesz lead —
+> tesztsor őrzi.
+
+> **Rögzített sorrend:** elavultság → SEO → üzleti funkciók. Egy 2009-es
+> oldalnál a SEO-tanács értelmetlen, mert nincs mire építeni. A nem nyertes
+> szögek `opportunity_angles` sorként így is elmentődnek.
+
+> **Aki az első találati oldalon van, arra nem megy SEO-levél.** A „nem
+> látszik a keresőben" állítás ilyenkor ellenőrizhetően hamis lenne.
+
+> **A három sablon (`seo_gap`, `web_modern`, `web_funkciok`) VÁZLAT** — amíg
+> nincsenek az `APPROVED_CAMPAIGNS` listában, ezek a leadek nem exportálódnak.
 
 ## Email-ellenőrzés (7. szakasz)
 

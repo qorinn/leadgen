@@ -70,17 +70,88 @@ def _trim_zaro_irasjel(szoveg: str) -> str:
     return ki
 
 
+# Amit SOSEM szolitunk meg nevkent. Mindharom GEPIESEN felismerheto, es
+# mindharom valos eset (2026-09-15, az elso 542 kesz leaden):
+#
+#   "Kert?p?t?s, Kerttervez?s"  -> karakterkodolasi hiba (U+FFFD)
+#   "nyirstop.hu"               -> a domain, nem a ceg neve
+#   egy teljes oldalcim          -> tul hosszu ahhoz, hogy nev legyen
+#
+# ⚠️ EZ A VEGSO HALO, NEM AZ ELSO VEDVONAL. A nevet a scraper tisztitja
+# (`leadgen/cegnev.py`, AI + teny-ellenorzes), es ami ott nem lesz
+# hasznalhato, az mar URES `company` mezovel erkezik. Ide az kerul, ami
+# mindket szuron atcsuszott -- es itt a semleges megszolitas mindig jobb,
+# mint egy nevetseges.
+_ROSSZ_NEV_JEL = "\ufffd"
+_NEV_MAX_HOSSZ = 45
+
+
+def _hasznalhato_nev(nev: str) -> bool:
+    """Megszolithato-e ezzel a nevvel egy idegen ceg."""
+    nev = (nev or "").strip()
+    if not nev:
+        return False
+    if _ROSSZ_NEV_JEL in nev:
+        return False
+    if len(nev) > _NEV_MAX_HOSSZ:
+        return False
+    # Domain nevkent: "nyirstop.hu", "www.pelda.hu"
+    also = nev.lower()
+    if " " not in nev and any(also.endswith(v) for v in
+                              (".hu", ".com", ".net", ".eu", ".org", ".info")):
+        return False
+    # ⚠️ CSUPA KISBETU, SZOKOZ NELKUL: "vinczeugyved". Ez a domain torzse,
+    # nem egy leirt cegnev -- ember nem igy irja le a sajat ceget. A
+    # "Tarkabarkakert" viszont marad: a nagy kezdobetu azt jelenti, hogy
+    # valaki NEVKENT irta le.
+    #
+    # ⚠️ NEM AZT NEZZUK, HOGY EGYEZIK-E A DOMAINNEL. Merve (2026-09-15): az
+    # 580 kesz leadbol 334-nek a neve megegyezik a domain torzsevel, es
+    # majdnem mind HELYES nev ("RegalDental", "K.O. Autosiskola", "Dr.
+    # Zsoldos") -- a ceg neve es a domainje termeszetesen esik egybe.
+    # Ugyanaz a lecke, mint a 09-08-i nev-heurisztikanal: az egyezes nem
+    # hiba, csak az IRASMOD arulja el a nyers domaint.
+    if " " not in nev and nev == also and nev.isalpha():
+        return False
+    return True
+
+
+def _varos_nelkul(lead: dict) -> str:
+    """A cegnev, a VEGEROL levagott varosnevvel.
+
+    "Szabo Arnyekolastechnika Budapest" + city=Budapest -> "Szabo
+    Arnyekolastechnika". Ha a levagas utan semmi nem marad, a NYERS nev
+    marad -- egy ures megszolitas rosszabb, mint egy toldalekos.
+    """
+    nev = (lead.get("company") or "").strip()
+    varos = (lead.get("city") or "").strip()
+    if not nev or not varos:
+        return nev
+    also, varos_also = nev.lower(), varos.lower()
+    if not also.endswith(varos_also) or also == varos_also:
+        return nev
+    rovid = nev[: -len(varos)].strip(" ,-–—|()[]")
+    return rovid or nev
+
+
 def _greeting(lead: dict) -> str:
     """Formalis megszolitas. Ha nincs biztos nev, NE hagyj "[Nev]" placeholdert.
 
     Valos incidens: egy sablonbol nyers "Kedves [Nev]!" ment ki, mert a nev
     csak a kep-alairasban volt. Inkabb semleges megszolitas.
+
+    ⚠️ A CEGNEV VEGEROL A VAROS LEKERUL. A Google-talalat cimebol szarmazo
+    nevek gyakran helymeghatarozassal vegzodnek ("Szabo Arnyekolastechnika
+    Budapest"), ami megszolitaskent idegenul hangzik. A varost NEM listabol
+    talaljuk ki: a lead sajat `city` mezojebol jon, tehat csak azt vagjuk le,
+    amirol TUDJUK, hogy a kereses varosa volt. A nev ELEJEN allo varos marad
+    ("Budapest Dental") -- ott a marka resze.
     """
     name = _trim_zaro_irasjel(lead.get("contact_name") or "")
-    company = _trim_zaro_irasjel(lead.get("company") or "")
+    company = _trim_zaro_irasjel(_varos_nelkul(lead))
     if name:
         return f"Kedves {name}!"
-    if company:
+    if _hasznalhato_nev(company):
         return f"Tisztelt {company}!"
     return "Tisztelt címzett!"
 
@@ -208,8 +279,8 @@ def _unsubscribe(magazo: bool = False) -> str:
     """
     # A magazo kampanyokban (dead_dev) a tegezo mondat kirivo lenne.
     if magazo:
-        return "Amennyiben ez most nem aktuális, jelezzen vissza röviden, és nem keresem többet."
-    return "Ha ez most nem aktuális, röviden jelezzetek vissza, és nem kereslek többet."
+        return "Ha most nem aktuális, kérem, jelezze, és természetesen tiszteletben tartom a döntését."
+    return "Ha most nem aktuális, röviden jelezzetek vissza, és nem kereslek többet."
 
 
 # ─── Ugynoksegi partner kampany (8.1) ──────────────────────────────────────
@@ -670,6 +741,181 @@ Ha van, szívesen ránézek egyszer, és megmondom, mennyi munka lenne.
             "template": "follow_up_2"}
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# WEBOLDAL-AUDIT: HAROM KAMPANY  --  ⚠️ VAZLAT, A SZOVEGET A FELHASZNALO IRJA
+#
+# Cimzett: KISVALLALKOZO, akinek van weboldala. Google-keresessel talaltuk meg
+# (a sajat szakmajara, a sajat varosaban), es a MAR LETOLTOTT oldalabol mertuk
+# meg, mi a baja vele (`leadgen/webaudit.py`).
+#
+# Harom kulon sablonkeszlet, mert harom kulon problemarol van szo:
+#
+#   seo_gap       a 2. (vagy hatrabbi) talalati oldalon all a sajat szakmajara
+#   web_modern    elavult az oldal (nem mobilbarat, regi rendszer, Flash...)
+#   web_funkciok  nincs rajta ajanlatkero / kalkulator / idopontfoglalas
+#
+# ⚠️ NEGY SZABALY, AMI MINDHAROMRA VONATKOZIK -- ATIRASKOR IS TARTSD MEG:
+#
+# 1. A NYITOMONDAT MERT TENY, NEM VELEMENY. A `personalization` mezot a
+#    `webaudit.py` allitja elo, es minden alakja visszakereshetо a
+#    `companies.audit_evidence` mezoben. NE ird at ugy, hogy allitas legyen
+#    belole ("rossz a SEO-juk") -- a mert teny a level egyetlen hitele.
+#
+# 2. "NEM TALALTAM", SOHA NEM "NINCS". A hianyt (urlap, kalkulator) csak
+#    arrol mondhatjuk ki, AMIT LATTUNK: az urlap lehet JS-bol betoltve vagy
+#    egy be nem jart aloldalon. Ha a cimzett tudja, hogy van neki, a "nem
+#    talaltam" meg mindig igaz mondat -- a "nincs" viszont hazugsag, es
+#    ezzel az egesz level hitelet viszi.
+#
+# 3. NE IGERJ HELYEZEST. "Elso oldalra viszem" -- ezt senki nem tudja
+#    garantalni, es a cimzett mar hallotta tizszer. A SEO-levelben az
+#    allitas az, hogy MA hol all, nem az, hogy hol lesz.
+#
+# 4. NE MINOSITSD AZ OLDALT. "Regimodi", "csunya", "elavult" -- ezek
+#    tamadasok, es vedekezest valtanak ki (ugyanaz a lecke, mint a 8.3
+#    webshop-kampanynal: "Ne mondd, hogy rossz a platformjuk"). A tenyt
+#    mondd ki (telefonon kicsinyitve jelenik meg), a kovetkeztetest bizd ra.
+#
+# 5. ⚠️ A SEO-LEVEL FELMEREST AJANL, NEM SEO-SZOLGALTATAST. A
+#    SZOLGALTATASOK.md kimondott korlatja: "keresooptimalizalas AZ ALTALAM
+#    KESZITETT weboldalakhoz", es "tovabbi SEO-modositas csak elozetes
+#    technikai felmeres utan vallalhato". Egy IDEGEN oldalra igert SEO tehat
+#    TEVES IGERET lenne -- ezert a `seo_gap` level a 2. oldali helyezest
+#    BIZONYITEKKENT hasznalja, az ajanlata viszont a felmeres (es azon at a
+#    felujitas), nem maga a SEO-munka. Ezt atirasnal is tartsd meg.
+#
+# HANGNEM: magazo. Cegvezetot / egyeni vallalkozot szolitunk meg, nem
+# szakmai partnert (az `agency_partner` az egyetlen tegezo kampany).
+# ═══════════════════════════════════════════════════════════════════════════
+
+def seo_cold(lead: dict) -> dict:
+    """1. level. A tartalek-mondat SZANDEKOSAN nem hivatkozik keresesre.
+
+    Ha a `personalization` mezo ures (kezzel felvett sor, regi leads.csv),
+    nem allithatjuk, hogy a 2. oldalon vannak -- azt a mondatot a mert
+    helyezes alapozza meg. Ilyenkor altalanos, de igaz mondat megy ki.
+    """
+    body = f"""{_greeting(lead)}
+
+{_personalization(lead, "A legtöbb helyi vállalkozásnál a keresőből jönne a legolcsóbb érdeklődő, mégis ez az a csatorna, ami a leghamarabb marad magára.")}
+
+Weboldalakat fejlesztek vállalkozásoknak, és ennek részeként mindig megnézem, min múlik egy oldal keresési helyezése. Sokszor néhány konkrét, javítható dolgon.
+
+Fontos Önöknek, hogy a keresőből is érkezzen megkeresés, vagy jelenleg máshonnan jönnek az ügyfelek?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "A keresőtalálatok között", "body": body,
+            "template": "cold"}
+
+
+def seo_follow_up_1(lead: dict) -> dict:
+    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot.
+
+    ⚠️ MASKEPP EPUL FEL, mint az elso (megfigyeles -> ajanlat -> kerdes):
+    itt pelda -> kovetkezmeny -> kerdes. Az ismetlodo mondatszerkezet az, ami
+    gepiesse tesz egy sorozatot (2026-09-04-i tanulsag).
+    """
+    body = f"""{_greeting(lead)}
+
+Aki a szolgáltatásukat keresi, jellemzően az első öt-hat találatból választ. A második oldalra nagyon kevesen lapoznak át, így az ott szereplő vállalkozások jórészt csak azoktól kapnak megkeresést, akik név szerint rájuk keresnek.
+
+A különbség sokszor nem a hirdetési kereten múlik, hanem azon, hogy az oldal mennyire érthető a kereső számára: mi a címe, mi szerepel rajta, és megtalálható-e egyáltalán az összes szolgáltatásuk.
+
+Megnézzem egyszer, hogy Önöknél min múlik?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Miért nem jönnek a keresőből", "body": body,
+            "template": "follow_up_1"}
+
+
+def modern_cold(lead: dict) -> dict:
+    """1. level. ⚠️ A TENY MEGY KI, A MINOSITES NEM.
+
+    A nyitomondat azt mondja el, amit a latogato LAT (telefonon kicsinyitve
+    jelenik meg), nem azt, hogy az oldal regi vagy csunya.
+    """
+    body = f"""{_greeting(lead)}
+
+{_personalization(lead, "A legtöbb érdeklődő ma telefonról nyitja meg először egy vállalkozás oldalát.")}
+
+Weboldalakat fejlesztek vállalkozásoknak. Ilyen esetben először mindig azt érdemes megnézni, hogy a meglévő oldal javítható-e ésszerűen, vagy már egy nagyobb átdolgozás lenne célszerűbb.
+
+Volt már szó Önöknél arról, hogy az oldalt megújítsák?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Az oldaluk telefonon", "body": body,
+            "template": "cold"}
+
+
+def modern_follow_up_1(lead: dict) -> dict:
+    """2. level. ONALLO. Szerkezet: pelda -> kovetkezmeny -> kerdes."""
+    body = f"""{_greeting(lead)}
+
+Egy régebbi oldalnál ritkán a kinézet az első probléma. Előbb jön, hogy telefonon nehéz rajta bármit elolvasni, hogy a böngésző nem biztonságosnak jelöli, vagy hogy a tartalmat már senki nem tudja frissíteni rajta.
+
+A látogató ebből annyit lát, hogy nem érdemes tovább olvasni, és visszalép a találatokhoz.
+
+Van most olyan része az oldalnak, ami Önöket is zavarja?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Amit a látogató lát", "body": body,
+            "template": "follow_up_1"}
+
+
+def funkciok_cold(lead: dict) -> dict:
+    """1. level. ⚠️ A HIANY "NEM TALALTAM" ALAKBAN -- lasd a fejlec 2. pontjat.
+
+    ⚠️ AZ AJANLAT 2026-09-14 OTA TAGABB. A korabbi szoveg azt irta, hogy "nem
+    nagy rendszert, hanem azt az egy-ket lepest" -- ez TEVES allitas volt az
+    ajanlatrol. A felhasznalo KISVALLALKOZASNAK nagyobb rendszert is keszit;
+    az `ops_` kampanyokat nem a rendszer-fejlesztes miatt zarta le, hanem mert
+    a kozep- es nagyvallalati kor nem erdekli.
+    """
+    body = f"""{_greeting(lead)}
+
+{_personalization(lead, "Ma már az érdeklődők nagy része továbbmegy a következő találatra, ha nem tud azonnal elintézni valamit az oldalon.")}
+
+Webes rendszereket, alkalmazásokat és automatizációkat fejlesztek vállalkozásoknak. Van, hogy ez egy ajánlatkérő űrlap vagy árkalkulátor, máskor készletnyilvántartó rendszer, ügyfélportál vagy az ismétlődő adminisztráció automatikus elvégzése. Igény esetén akár AI automatizálással is.
+
+Lenne olyan munkafolyamat, amit szívesen egyszerűsítenének vagy automatizálnának?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Munkafolyamatok szoftveres támogatása", "body": body,
+            "template": "cold"}
+
+
+def funkciok_follow_up_1(lead: dict) -> dict:
+    """2. level. ONALLO -- a cimzett tobbnyire NEM latta az elsot.
+
+    ⚠️ SZERKEZETILEG MASKENT EPUL FEL, mint az elso (megfigyeles -> ajanlat ->
+    kerdes): itt pelda -> kovetkezmeny -> kerdes. Az ismetlodo mondatszerkezet
+    az, ami gepiesse tesz egy sorozatot (2026-09-04-i tanulsag).
+    """
+    body = f"""{_greeting(lead)}
+
+Egy ajánlatkérő vagy foglalási felület általában nem azért éri meg, mert szebb, hanem mert kevesebb telefonhívást jelent. Az érdeklődő előre megadja, amit tudni kell róla, és csak az keresi meg Önöket, akinek belefér.
+
+Ugyanez igaz a nagyobb rendszerekre is: ha a megrendeléseket, az időpontokat vagy a készletet ma több helyen vezetik, azt egy közös felület ki tudja váltani.
+
+Van olyan adat Önöknél, amit naponta többször kell kikeresni vagy átmásolni?
+
+{_unsubscribe(magazo=True)}
+
+{_signature()}"""
+    return {"subject": "Kevesebb telefon", "body": body,
+            "template": "follow_up_1"}
+
+
 CAMPAIGNS: dict[str, tuple] = {
     "agency_partner": (agency_cold, agency_follow_up_1, agency_follow_up_2),
     # ⚠️ VAZLAT -- a szoveget a felhasznalo irja at, mielott elesbe menne.
@@ -680,6 +926,24 @@ CAMPAIGNS: dict[str, tuple] = {
     # A kampany EZERT nincs a contract.APPROVED_CAMPAIGNS-ben.
     "ops_lookalike": (lookalike_cold, lookalike_follow_up_1,
                       lookalike_follow_up_2),
+    # ⚠️ VAZLAT MINDHAROM -- a szoveget a felhasznalo irja at, mielott elesbe
+    # menne. EZERT nincsenek benne a contract.APPROVED_CAMPAIGNS listaban.
+    #
+    # A `web_audit` engine placeholder kampanya (`web_audit`) SZANDEKOSAN
+    # nincs itt: az csak azt jeloli, hogy a ceg meg nem ment at az auditon.
+    # Level sosem rendereldik belole.
+    #
+    # ⚠️ EZ A HAROM KAMPANY KET SABLONBOL ALL, NEM HAROMBOL -- felhasznaloi
+    # dontes (2026-09-14): "az uj kampanyokban csak 1 followup legyen".
+    #
+    # A `templates.LADDER` 2026-09-10 ota amugy is ket foku, tehat harmadik
+    # level EGYIK kampanybol sem megy ki. A kulonbseg: a REGI kampanyoknal a
+    # harmadik sablon SZANDEKOSAN bent maradt (a mar kikuldott harmadik
+    # levelek nyoma igy ertelmezheto), az UJAKNAL viszont sosem ment ki ilyen
+    # level -- ott a sablon csak felreertes forrasa lenne.
+    "seo_gap": (seo_cold, seo_follow_up_1),
+    "web_modern": (modern_cold, modern_follow_up_1),
+    "web_funkciok": (funkciok_cold, funkciok_follow_up_1),
 }
 
 DEFAULT_CAMPAIGN = "agency_partner"

@@ -801,3 +801,67 @@ SZABALYOK:
 
 A VALASZ CSAK a mondat. Semmi mas: nincs idezojel, nincs magyarazat.
 """
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  CEGNEV: a megszolitasba illesztheto alak
+# ═══════════════════════════════════════════════════════════════════════════
+# A nev SZO SZERINT a level elso soraba kerul: "Tisztelt {cegnev}!". A
+# Google-talalat CIME viszont nem cegnev, hanem kulcsszavakkal teletomott
+# oldalcim -- es ezt determinisztikusan nem lehet szetvalasztani:
+#
+#     "SZG Egyedi butorgyartas Gyor es kornyeke"   -> "SZG"
+#     "Szabo Arnyekolastechnika Budapest"          -> "Szabo Arnyekolastechnika"
+#     "Kertepites, Kerttervezes, ontozorendszer"   -> NINCS benne nev
+#     "Fogorvos [Miskolc]"                         -> NINCS benne nev
+#
+# ⚠️ MIERT NEM ELEG A SZABALY (merve 2026-09-15, 542 leaden): az elvalaszto
+# ("|", "-") a rossz eseteknek pont a felebol HIANYZIK, a varosnev pedig
+# hol a nev resze ("Budapest Dental"), hol csak toldalek ("Ugyved Miskolc").
+# A szoszam sem dont: a "Szabo Arnyekolastechnika Budapest" harom szo, es
+# javitando; a "Kontraszt Web es Video Studio" ot szo, es HELYES.
+#
+# ⚠️ EZ ALLITAS A CIMZETTROL -- ugyanaz a kockazat, mint a pozicio-cimnel.
+# Egy kitalalt cegnev a level elso soraban azonnal lelepleződik. Ezert a
+# modell CSAK ROVIDITHET: a `cegnev._ervenyes` minden kimeneti szot
+# visszakeres a bemenetben, es bukas eseten a determinisztikus alak megy.
+CEGNEV_SYSTEM = """Magyar cegnevek tisztitasat vegzed.
+
+A bemenet egy weboldal cime vagy nyers cegneve. A feladatod: add vissza
+CSAK A CEG NEVET, minden mas nelkul.
+
+AMIT KI KELL HAGYNI:
+- a szolgaltatasok felsorolasat ("Egyedi butorgyartas", "Kerttervezes")
+- a telepulest, ha az csak helymeghatarozas ("Gyor es kornyeke", "[Miskolc]")
+- a szlogent, az evszamot, a tapasztalat-hirdetest ("30 ev tapasztalattal")
+- az oldalcimeket ("Fooldal", "Rolunk", "honlapja")
+
+AMIT MEG KELL TARTANI:
+- a jogi format, ha szerepel (Kft., Bt., Zrt., E.V.)
+- a telepulest, ha a NEV RESZE ("Budapest Dental", "Pecsi Ablak") -- ilyenkor
+  a varosnev a marka resze, nem toldalek
+- a betuszot es a tulajdonnevet valtozatlanul
+
+SZABALYOK:
+- CSAK a bemenetben szereplo szavakat hasznalhatod. Uj szot NE tegyel hozza,
+  a szavakat ne ird at es ne ragozd ujra.
+- Ha a bemenetben NINCS cegnev, csak szolgaltatas-leiras, a valasz: NINCS
+- Legfeljebb 6 szo.
+- Valaszolj CSAK a nevvel (vagy a NINCS szoval), semmi mas szoveg."""
+
+
+def cegnev_user(nyers: str, domain: str = "", varos: str = "") -> str:
+    """A tisztitando nev + amit meg tudunk rola.
+
+    A DOMAIN AZERT KELL, mert majdnem mindig a ceg nevebol keszult -- ez
+    dönti el a legnehezebb esetet, hogy a varosnev a nev resze-e
+    (`budapestdental.hu` -> igen) vagy csak toldalek (`szaboredony.hu` ->
+    nem). Ugyanez a jel vezerli a determinisztikus `cegnev_a_crawlbol`
+    2. lepcsojet is.
+    """
+    reszek = [f"Nyers nev: {nyers}"]
+    if domain:
+        reszek.append(f"A ceg domainje: {domain}")
+    if varos:
+        reszek.append(f"A kereses varosa: {varos}")
+    return "\n".join(reszek)
+

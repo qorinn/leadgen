@@ -35,7 +35,7 @@ from typing import Any
 from dataclasses import dataclass
 from typing import Callable
 
-from .. import blocklist, config, db, labels, normalize, storage
+from .. import blocklist, config, db, labels, normalize, pricing, storage
 from ..engines import EngineDef
 from . import apify, gyujtes
 
@@ -388,6 +388,7 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
     stats = {"lekerdezes": 0, "talalat": 0, "uj_ceg": 0, "mar_ismert": 0,
              "kihagyva": 0, "kihagyott_kereses": 0, "hatralevo": 0}
 
+    valasztott = aktiv_actor()
     futott = set() if force else gyujtes.mar_lefutott(
         engine.key, tuple(sorted(SERP_ACTOROK)), refresh_days)
     varo = [k for k in keresesek if (k, "") not in futott]
@@ -401,8 +402,16 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
         if stats["kihagyott_kereses"]:
             print(f"\n  {stats['kihagyott_kereses']} kereses KIHAGYVA "
                   f"({refresh_days} napon belul mar lefutott).")
-        print(f"\n  Becsult koltseg: ~${len(varo) * 0.0005:.4f}  "
-              f"(~$0.0005/kereses)")
+        # ⚠️ AZ AKTIV ACTOR ARAVAL, NEM BEDROTOZOTT SZAMMAL. Az actor a
+        # `.env`-bol jon, es a ketto ara kilencszeres kulonbseget mutat --
+        # egy fix szam eppen a koltseg-ellenorzest tenne hasznalhatatlanna.
+        egysegar = pricing.serp_kereses_usd(valasztott.actor)
+        if egysegar is None:
+            print(f"\n  Becsult koltseg: ISMERETLEN AR "
+                  f"({valasztott.actor} nincs a pricing.APIFY_SERP_ARAK-ban)")
+        else:
+            print(f"\n  Becsult koltseg: ~${len(varo) * egysegar:.4f}  "
+                  f"(~${egysegar}/kereses, {valasztott.actor})")
         print("  Ez NEM kolt. Eles futas: a --dry nelkul.")
         return stats
 

@@ -1,4 +1,5 @@
 """Az export visszafordithatatlan kapuinak tesztjei."""
+import pytest
 from types import SimpleNamespace
 
 from leadgen import export
@@ -131,3 +132,53 @@ def test_a_release_csak_meg_ki_nem_kuldott_sort_zar_le():
     import inspect
     forras = inspect.getsource(export._release)
     assert "status = 'queued'" in forras
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ELONEZET JOVAHAGYAS NELKUL  (2026-09-15)
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# A felhasznalo epp a sablonokat irja, es latni akarja a rendered levelet
+# valodi adattal. Eddig ehhez jova kellett hagynia a kampanyt -- amitol a
+# masnap reggeli lanc `export` lepese CSENDBEN kikuldesre sorba allitotta
+# volna a vazlat szoveggel keszult leveleket.
+#
+# Az `export.preview_sorok()` ezt a kort bontja fel. A ket teszt azt orzi,
+# hogy a felbontas ne gyengitse a kaput.
+
+def test_az_elonezet_nem_ir_a_leads_csv_be():
+    """⚠️ EZ A TESZT VAZLAT SZOVEGGEL KIKULDOTT LEVELET ELOZ MEG.
+
+    A sablon-kapu helye az EXPORT: ami nincs a `leads.csv`-ben, arra a
+    `sender.py` ra sem nez. Ha az elonezet valaha oda irna, a jovahagyas
+    megkerulheto lenne."""
+    from pathlib import Path as _P
+
+    from leadgen import config, export
+
+    with pytest.raises(ValueError):
+        export.preview_kiiras([], _P(config.SENDER_DATA / "leads.csv"))
+
+
+def test_az_elonezet_nem_allit_sorba_semmit():
+    """Az elonezet csak OLVAS: nincs `queued` statusz, nincs `outreach` sor,
+    nincs validacio-hivas (az penzbe kerulne)."""
+    import ast
+    from pathlib import Path as _P
+
+    from leadgen import export
+
+    fa = ast.parse(_P(export.__file__).read_text(encoding="utf-8"))
+    kod = []
+    for n in fa.body:
+        if not (isinstance(n, ast.FunctionDef)
+                and n.name in ("preview_sorok", "preview_kiiras")):
+            continue
+        # A DOCSTRING NELKUL: az epp azt magyarazza el, amit a fuggveny NEM
+        # csinal, tehat a tiltott szavak ott szandekosan szerepelnek.
+        torzs = [x for x in n.body if not (isinstance(x, ast.Expr)
+                                           and isinstance(x.value, ast.Constant))]
+        kod += [ast.unparse(x) for x in torzs]
+    kod = "\n".join(kod)
+    for tiltott in ("queued", "insert into outreach", "ensure_verified",
+                    "_write_csv", "_queue"):
+        assert tiltott not in kod, f"az elonezet tul sokat csinal: {tiltott}"

@@ -335,6 +335,52 @@ mert ott az iparági mondat **az egyetlen relevancia-jel**. Mérve 2026-09-08-á
 A `qualify` ezért `personalization_missing` címkét tesz rájuk, és külön kiírja
 a darabszámot.
 
+**⚠️ A KARAKTERKÓDOLÁS a letöltésnél dől el, és a hiba VÉGIGMEGY a
+rendszeren.** Éles eset (2026-09-15, arsnatura.hu): a megszólítás *„Tisztelt
+Kert?p?t?s, Kerttervez?s!"* alakban ment volna ki. Az ok három lépéssel
+korábban volt: a szerver `Content-Type: text/html` fejlécet küld **charset
+nélkül**, az oldal a HTML-ben deklarál `iso-8859-2`-t, a httpx pedig a fejléc
+hiányában UTF-8-ra esik vissza. Innentől a cache, a kinyert e-mail és a cégnév
+is romlott — és semmi nem dob hibát. Az `enrich._dekodol()` ezért a böngésző
+sorrendjét követi: fejléc, aztán a HTML saját deklarációja. Mérve: 17 cég neve
+volt így elrontva.
+
+**A cégnév AI-jal tisztul, és ez ugyanaz az indokolt AI-használat, mint a
+pozíciócímnél.** A [leadgen/cegnev.py](leadgen/cegnev.py) a Google-találat
+címéből származó nevet alakítja megszólítássá. Mérve (2026-09-15, 542 kész
+leaden): a determinisztikus út (`enrich.cegnev_a_crawlbol`) az elválasztókra
+épül, a rossz nevek feléből viszont pont az elválasztó hiányzik („SZG Egyedi
+bútorgyártás Győr és környéke"), a városnév pedig hol a név része („Budapest
+Dental"), hol csak toldalék („Ügyvéd Miskolc"). A szószám sem dönt: a
+javítandó név három szó, a helyes „Kontraszt Web és Videó Stúdió" öt.
+
+Három védelem, ugyanaz, mint a `pozicio.py`-ban: (1) a modell **csak
+rövidíthet** — a `_ervenyes` minden kimeneti szót visszakeres a bemenetben
+**vagy a domainben**; (2) ha nincs név, a válasz `NINCS`, és a megszólítás
+semleges lesz; (3) a nyers név megmarad (`companies.name_raw`), tehát egy
+javított logika az EREDETI szövegnek futhat neki.
+
+**A domain ÉRVÉNYES forrás a névhez, és ez mérésből jött.** Az `arsnatura.hu`
+címében nincs név, a modell mégis „Ars Natura"-t adott — a domainből olvasta
+ki. Az első változat ezt elvetette, pedig ez a helyes név: amit a modell
+hozzátesz, az a **szóhatár**, nem az információ. A puszta domain-visszhang
+(`zoldsziget`, egy szóban) viszont elvetendő: az webcím, nem megszólítás.
+
+**⚠️ A cégnevet SOHA nem nullázzuk.** A „nincs név" eset első változata
+`NULL`-ra állította a `company_name`-et, és a `companies_has_key` megszorítás
+(001-es migráció) a futás **közepén** állította meg: akinek nincs domainje és
+adószáma, annak a név az egyetlen kulcsa. A név ezen kívül a riportban és az
+emberi átnézésben is kell. Helyette `nev_nem_hasznalhato` **címke** jár, és az
+**export** ad át üres `company` mezőt — a DB tudja a legjobb ismert nevet, a
+levél viszont semlegesen köszön. Két külön kérdés: mit tudunk a cégről, és mit
+mondunk neki.
+
+**A `templates._greeting` a VÉGSŐ háló, nem az első védvonal.** Gépiesen
+felismerhető eseteket fog meg (U+FFFD, domain névként, 45 karakternél
+hosszabb), és a név végéről levágja a várost — de **nem listából**, hanem a
+lead saját `city` mezőjéből, tehát csak azt, amiről tudjuk, hogy a keresés
+városa volt. A név elején álló város marad („Budapest Dental").
+
 **A SERP-ből jövő cégnév IDEIGLENES, és ezt címke jelzi — nem heurisztika.**
 A `serp.py` a Google találat *címéből* veszi a nevet, mert az ingest
 pillanatában nincs más, és az gyakran oldalcím („Rólunk", „Szerviz",
@@ -368,11 +414,25 @@ mondható ki („Szervizeknél gyakran látom, hogy…"), „önöknél" alakban
 A `grounding.py` ezt **nem tudja kikényszeríteni**, mert nincs mihez
 hasonlítani a fájdalmat — a védelem a promptban és a sablonban van.
 
-**Az `enabled` NEM a küldés kapuja.** Az `ops_lookalike` 2026-09-08 óta
-`enabled=True` (gyűjt), de a kampánya **nincs** az `APPROVED_CAMPAIGNS`-ben,
-tehát levél nem mehet ki. Az `enabled` csak az `engines.get()`-et nyitja meg.
-Aki egyszer a kettőt összekeveri, egy feltételezésre épülő levelet küldene ki
-tényként. Tesztsor őrzi a két dolog függetlenségét.
+**Az `enabled` NEM a küldés kapuja — a küldést az `APPROVED_CAMPAIGNS`
+zárja.** A kettő két külön kapcsoló, és a függetlenségüket tesztsor őrzi. Aki
+egyszer összekeveri őket, egy feltételezésre épülő levelet küldene ki tényként.
+Ma ez a különbség a másik irányban látszik: az `ops_pain` és az
+`ops_lookalike` **ki van kapcsolva** (nem gyűjt többé), a kampányuk viszont
+**bent maradt** a jóváhagyottak közt, hogy a már megkeresett cégek megkapják
+a follow-upjukat.
+
+**⚠️ Az `enabled` jelentése 2026-09-14-én BŐVÜLT: a napi láncot is zárja.**
+Addig csak az `engines.get()`-et (kézi parancsok), tehát egy kikapcsolt engine
+**fizetős** lépései — Apify-ingest, domain-feloldás, `score` és
+`pozicio-cimek` AI-hívások — minden reggel tovább futottak volna. Ez néma
+pénzköltés: a lánc zölden fut, a számla nő, és semmi nem jelzi. A
+[leadgen/schedule.py](leadgen/schedule.py) `_ENGINE_LEPESEK` táblája mondja
+meg, melyik lépés melyik engine-hez tartozik; ami nincs benne, az közös lépés
+és mindig fut. A lépéslista maga TELJES marad, a szűrés a végén történik egy
+helyen — így a visszakapcsolás egyetlen sor, és a sorrend sem csúszik el.
+Ugyanezt a kaput a két kézi `ingest` parancs is megkapta, különben a
+kikapcsolás fél-kikapcsolás lenne (a lánc nem költ, a webui gombja igen).
 
 **A lookalike magok szándékosan STABILAK, és az elutasítás is nyomot hagy.**
 A keresőkifejezéseket AI származtatja, aminek a kimenete nem determinisztikus
@@ -646,6 +706,26 @@ A leiratkozás érvényesítése az exportnál történik (a lead kimarad a
 `leads.csv`-ből, az `outreach` sora `stopped` lesz) — **a `do-not-contact.csv`
 marad a `guards.py` tulajdona.**
 
+**A sablon-írás köre fel van bontva: előnézet jóváhagyás nélkül.**
+A `contract.APPROVED_CAMPAIGNS` a kikerülhetetlen kapu a küldéshez, de emiatt
+egy vázlat szövegét nem lehetett valódi adattal megnézni: az előnézethez
+jóváhagyás kellett, a jóváhagyáshoz kész szöveg. Aki emiatt jóváhagy egy
+vázlatot, annál **másnap 7:30-kor a lánc `export` lépése csendben sorba
+állítja** a vázlat szöveggel készülő leveleket. Az `export.preview_sorok()` +
+`./leadgen.sh preview --campaign X` ezt bontja fel úgy, hogy a kaput nem
+gyengíti: külön fájlba ír (`cache/preview-leads.csv`), a `leads.csv`-hez nem
+nyúl, nem állít `queued` státuszt és nem hív validációt. A `preview.py`
+`--leads` kapcsolója olvassa. Két tesztsor őrzi, hogy ez így is maradjon.
+
+**A Reoon-validáció csak JÓVÁHAGYOTT kampány címeire fut.** Az
+`export.collect()` a `SQL_NEW`-val minden `ready` céget behoz, kampánytól
+függetlenül — a sablon-kapu csak lentebb, a ciklusban szűr. A validáció
+viszont feljebb fut, tehát e nélkül olyan leadek címeit fizetnénk ki, amiknek
+nem is mehet levél. Mérve (2026-09-14): három vázlat kampány 411 készleadje,
+ebből 292 validálatlan cím — egyetlen export ennyi kreditet költött volna
+olyan cégekre, akiket a kapu úgyis kihagy. A kihagyás a riportban továbbra is
+látszik (`skipped_campaign`), csak nem kerül pénzbe.
+
 **Az e-beszámoló portált NEM kérdezzük le géppel — ez jogi, nem technikai
 korlát.** A 0.3 előteszt (2026-08-26) három dolgot talált: Altcha
 proof-of-work captchát a kereső előtt; a Felhasználási Feltételekben a
@@ -689,6 +769,141 @@ domain lock miatt, és mert egy ember által átnézett kampányt nem cserélhet
 csendben); a szög ilyenkor `opportunity_angles` sorként akkor is elmentődik.
 **Az árbevétel soha nem kerülhet a levélbe** — tesztsor őrzi, hogy a 8.3
 mondata ne tartalmazzon számjegyet.
+
+**Az `ops_pain` és az `ops_lookalike` 2026-09-14 óta ki van kapcsolva —
+felhasználói döntés, nem technikai ok.** Szó szerint: *„túl nagy cégek vannak
+az ops_ kampányokban és nem szeretnék ilyen corporate bs-be belekerülni."* Az
+álláshirdetést fizető cég szerkezetileg nagyobb, mint a `web_audit`
+célcsoportja (helyi kisvállalkozás), a lookalike pedig ugyanabból a
+fájdalomból keres, tehát ugyanabba a méretsávba talál. A kód, a sablonok, a
+`lookalike_seeds` magok és a 327 begyűjtött lead **épen maradnak** (`hold`
+állapot, nem törlés), a visszakapcsolás egyetlen sor.
+
+**A leállítás három külön kapcsoló, és mindhárom kell.** Ez a legkönnyebben
+elrontható pont: (1) `enabled=False` — nem gyűjt többé, és a napi lánc sem
+költ rá; (2) a `ready` leadek `hold`-ba — különben az export továbbra is
+kiadná őket, mert az a `status`-t nézi, nem az engine-t; (3) az
+`APPROVED_CAMPAIGNS` — ez zárja a küldést, és **szándékosan utoljára**, mert
+a kivétele a már futó sorozatok follow-upjait is elvágja. A ki nem küldött
+`queued` sorok `stopped`-ra zárása külön döntés volt: azok új szálat
+nyitottak volna egy épp elhagyott kampányban.
+
+**A `web_audit` engine HÁROM kampány közé oszt, és ezért nem a közös
+`qualify` minősíti.** A [leadgen/webaudit.py](leadgen/webaudit.py) a már
+letöltött HTML-ből eldönti, hogy a céget SEO-hiánnyal (`seo_gap`), elavult
+oldallal (`web_modern`) vagy hiányzó üzleti funkciókkal (`web_funkciok`)
+érdemes megkeresni — **a szög kiválasztása maga a minősítés**, a kettő nem
+választható szét. A `pipeline.run_qualify` viszont egyetlen kampányra szűr
+(`where c.campaign = engine.campaign`) és `ready`-t ír: lefutva minden céget
+a **placeholder** kampánnyal (`web_audit`) és üres nyitómondattal tenne
+`ready`-be, némán. Ezért van az `EngineDef.sajat_minosites` mező, ami
+beszédes hibával megállítja. A placeholder kampánynak szándékosan **nincs
+sablonja** — így látszik a riportban, hány cég vár még besorolásra.
+
+**A szög-sorrend RÖGZÍTETT (modern → seo → funkciok), nem pontverseny.**
+A három kategória pontjai nem összehasonlíthatók (más a mércéjük). Egy
+2009-es oldalnál a SEO-tanács értelmetlen, mert nincs mire építeni; a
+hiány-állítás (`funkciok`) pedig a leggyengébb, ezért az utolsó. A nem
+nyertes szögek `opportunity_angles` sorként és az `audit_signals` jsonb-ben
+is megmaradnak — egy `webaudit --all` futás bármikor átsorolhat.
+
+**Aki BÁRMELYIK keresésünkre az első találati oldalon van, arra nem megy
+SEO-levél.** A `_LEKERDEZES` a LEGJOBB (legkisebb) helyezést hozza, nem a
+legrosszabbat. Fordítva egy cégről, aki a 3. helyen áll a fő kifejezésére,
+azt állítanánk, hogy nem látszik a keresőben — ezt ő látja a legjobban, hogy
+nem igaz. Egy ellenőrizhetően hamis nyitómondat rosszabb, mint a generikus levél.
+
+**A hiány-állításnak három kapuja van, és a levélben SOHA nem „nincs", hanem
+„nem találtam".** Az űrlap lehet JS-ből betöltve vagy egy be nem járt
+aloldalon, ezért (1) legalább két letöltött oldal kell hozzá, (2) a letöltött
+szövegnek értelmes hosszúságúnak kell lennie — különben egy cookie-fal vagy
+egy WAF-oldal van a cache-ben, és **minden** hiányozni látszik —, és (3) a
+megfogalmazás arról szól, amit láttunk. Ha a címzettnek mégis van űrlapja, a
+„nem találtam" akkor is igaz mondat marad. Tesztsor őrzi mindhármat.
+
+**A hiányzó üzleti funkció csak abban a szakmában nyit szöget, ahol
+értelme van.** Az `engines.IPARAG_FUNKCIOK` tábla mondja meg, melyik szakmában
+melyik funkció hiánya számít (ügyvédi iroda: ajánlatkérő; költöztetés:
+árkalkulátor; kölcsönző: időpontfoglalás), és a sorrend a prioritás — a levél
+azt nevezi meg, ami a listában előbb áll és hiányzik. Mérve (2026-09-14, a
+300 szög nélküli cégen): iparág-tudatos kapuval **143 cég vált
+megszólíthatóvá**, 67 pedig helyesen maradt a polcon, mert nála minden
+releváns funkció megvan. Különbségtétel nélkül mind a 226 kapott volna levelet
+— köztük egy ügyvédi iroda a hiányzó árkalkulátorról, ami nevetséges
+nyitómondat. Ismeretlen szakmánál marad a szigorú alapeset: csak a teljesen
+hiányzó űrlap nyit szöget.
+
+**Az iparágat és a várost a keresőkifejezésből vezetjük le.** A SERP-forrás
+egyiket sem adja, ezért 2026-09-14-ig mind a 986 `web_audit` cégnél `NULL`
+volt a `companies.industry` és `city` — pedig az adat végig ott állt a
+kifejezésben, amit mi magunk állítottunk össze (`"<szakma> <város>"`).
+Az `engines.iparag_a_kifejezesbol()` a leghosszabb illeszkedő szakmanevet
+veszi, hogy a *„redőny és árnyékoló"* ne akadjon el egy rövidebb néven.
+
+**⚠️ A kampányok sablonkészlete KÜLÖNBÖZŐ HOSSZÚ lehet.** A három új kampány
+két sablonból áll (felhasználói döntés, 2026-09-14: *„az új kampányokban csak
+1 followup legyen"*), a régiek háromból — ott a már kiküldött harmadik levelek
+nyoma értelmezhető kell maradjon. A küldésre ez nem hat: a `LADDER` 09-10 óta
+kétfokú, tehát harmadik levél egyik kampányból sem megy ki. Ami eltörhet tőle,
+az a `preview.py`: az `cold, fu1, fu2 = templates.for_campaign(...)` alakban
+bontott ki, ami két elemű kampányon `ValueError` — vagyis pont a felhasználó
+ellenőrző eszköze állt volna meg. A `_render()` most a kampány tényleges
+hosszából dolgozik, és tesztsor őrzi.
+
+**A régi HTML-elem önmagában gyenge jel — és a rá épített mondat
+lebecsülés volt.** A `legacy_markup` egyetlen feltételből állt: szerepel-e a
+`<font>`, `<center>`, `<marquee>`, `<frameset>` vagy `<blink>` az oldalon. A
+levél ebből azt állította, hogy *„a kódja még a 2000-es évek elejének
+megoldásait használja"*. Mérve (2026-09-15, a 67 ilyen kész leaden):
+**58-nak volt működő mobil nézete**, nyolcnál pedig **egyetlen darab `<font>`**
+volt az egész bizonyíték. Vagyis a címzettek többsége egy rendben lévő, sokszor
+szép oldalról kapott volna egy azonnal ellenőrizhető lekicsinylést — pont az,
+amit a sablon 4. szabálya tilt („ne minősítsd az oldalt"). Felhasználói jelzés
+indította el a mérést, nem hibajelenség: a rendszer végig zölden futott.
+
+Azóta két szint van: a `<marquee>`/`<frameset>`/`<blink>` önmagában is elég
+(`elavult_elem`, ezek sosem maradnak bent véletlenül), a `<font>`/`<center>`
+viszont csak támogató jel, tehát **sosem lesz belőle nyitómondat**. A 67 leadből
+4 maradt súlyos esetként, 12 másik erős jelen, 45 pedig jobban illeszkedő
+kampányba került (19 `seo_gap`, 26 `web_funkciok`), és mindössze 6 esett a
+polcra. Tesztsor őrzi mindkét irányt, és azt is, hogy értékítéletet hordozó szó
+ne kerülhessen egyik mondatba sem.
+
+**⚠️ A `webaudit --all` a `ready` leadeket is átsorolja.** A `ready` állapotú
+céghez még semmi nem ment ki (az export az, ami `queued`-be viszi), tehát az
+újrasorolásuk nem szakít félbe semmit — a `queued`/`sent`/`replied` viszont
+szándékosan érintetlen marad. Ez 2026-09-15-ig fordítva volt, és emiatt egy
+detektor-javítás **nem érte el azokat a leadeket, amikért készült**: a
+`legacy_markup` szigorítása 283 céget nézett át a 837 helyett, és pont az a 67
+maradt ki, amelyik miatt az egész változtatás indult. Néma hiba: a parancs
+lefut, zölden, csak nem azon, amire szántad.
+
+**⚠️ A selectolax `node.css()` MAGÁT A CSOMÓPONTOT IS visszaadja.** A
+táblázatos elrendezés felismerése emiatt `len(t.css("table")) > 1` — egy
+`t.css_first("table")` **minden** táblázatra igazat adna, tehát minden
+árlistás oldalról kimenne egy „táblázatos elrendezéssel készült" állítás.
+Néma hiba: a kód helyesnek látszik, és a tesztsor fogta meg.
+
+**A SEO-levél FELMÉRÉST ajánl, nem SEO-szolgáltatást — ez üzleti korlát.**
+A `SZOLGALTATASOK.md` kimondja: keresőoptimalizálás *„az általam készített
+weboldalakhoz"*, és további SEO-módosítás csak előzetes technikai felmérés
+után vállalható (kivétel a Soro/AutoSEO blogrendszer, ami idegen
+technológiához is megy). Az `OPCIONALIS.md` C3 emiatt **el is vetette** az
+SEO-szöget 2026-09-08-án. A 2026-09-11-i felhasználói kérés nem ezt a
+korlátot törölte: a találati helyezés a levélben **bizonyíték**, az ajánlat
+pedig a felmérés és a felújítás. A `templates.py` fölött ez az 5. szabályként
+szerepel, hogy egy későbbi átírás se csússzon el.
+
+**Az audit AI nélkül dönt, és ez mérési döntés.** Minden jel mérhető tény a
+letöltött HTML-ből (viewport meta, `<form>`, `meta[name=generator]`) vagy a
+keresésből (helyezés). Egy AI-besorolás ugyanezt adná, csak fizetve és
+néha máshogy ugyanarra a bemenetre. Ami **nem** fedhető le szabállyal — pl.
+hogy egy ügyvédi irodánál melyik hiányzó funkció fáj igazán —, az a
+[docs/TERV-SEO-KAMPANY.md](docs/TERV-SEO-KAMPANY.md)-ben van, a további
+megszólítási okokkal együtt. **Mérve (2026-09-11, 60 letöltött oldalon): az
+1. találati oldalon álló cégek 65%-ára ma nincs szögünk** — ezek `scored`
+állapotban, `audit_no_angle` címkével a polcon várnak, és egy új szög
+megépülésekor egy `--all` futás ingyen visszahozza őket.
 
 **Az ütemezett futás három dolgot tör el, ami kézi futtatásnál nem
 látszik.** (12. szakasz) (1) **A `store._append` lock nélkül nem biztonságos**:
@@ -979,10 +1194,11 @@ az INTEGRATION-PLAN.md-be valók.
    soha nem lehet egyenlő azzal, hogy "senki nem válaszolt".
 3. **A DNC-lista szent.** Aki rajta van, annak semmilyen körülmények között nem megy levél.
 4. **Titok sosem kerül kódba** — minden a `.env`-ből. A `data/*.csv` valódi felhasználói
-   adat: ne commitold, ne másold ki, ne küldd el sehova. **Figyelem: a repó gyökerében
-   nincs `.gitignore`** — csak `cold-email-starter/.gitignore` van, ami kizárólag azon a
-   könyvtáron belül védi a `.env`-et és a `data/*.csv`-t. Ha a scraper a gyökérbe vagy
-   máshova ír titkot/nyers adatot, ahhoz új `.gitignore`-bejegyzés kell. A
+   adat: ne commitold, ne másold ki, ne küldd el sehova. A repó gyökerében **van**
+   `.gitignore` (a `.env`-et, a `/cache/`-t, a `/data/`-t és a seed-CSV-ket zárja), a
+   küldő saját fájljait pedig a `cold-email-starter/.gitignore` védi. Ha a scraper
+   máshova ír titkot vagy nyers felhasználói adatot (pl. e-mail címeket), ahhoz **új
+   `.gitignore`-bejegyzés kell** — ezért megy a `preview-leads.csv` is a `cache/` alá. A
    `.claude/settings.json` `deny` blokkja tiltja a `Read(.env)` és
    `Read(**/*credentials*)` hívásokat — ez nem hiba, hanem szándékos.
 5. **Nincs követőpixel, nincs nyitás-követés, nincs HTML levél.** Plain text only.

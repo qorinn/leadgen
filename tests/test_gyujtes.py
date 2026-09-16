@@ -264,6 +264,7 @@ class TestMindenForrasVedve:
             f"a {modul.__name__} kozvetlenul hivja az actort, a vaz megkerulesevel"
 
 
+@pytest.mark.usefixtures("ops_engine_bekapcsolva")
 class TestPotlasMindenForrasra:
     """Amiert fizettunk, azt be KELL tudni hozni -- kulonben beragad."""
 

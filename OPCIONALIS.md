@@ -485,3 +485,25 @@ lenne. A 2. oldali találatokat ettől még gyűjtjük.
 **Ami még hátra van a levélküldésig:** cégnév javítása a crawlból, AI
 mondatgenerátor a cég saját weboldalából, minősítési küszöbök, és a három
 sablon (ez utóbbi a felhasználóé).
+
+---
+
+### C4b. Az SEO-szög mégis megépült — másik ajánlattal (2026-09-11)
+
+**Felhasználói kérés:** a kisvállalkozókat SEO-val, weboldal-modernizálással
+és üzleti funkciókkal keressük meg, a Google-keresés első két találati
+oldaláról.
+
+A C3-ban rögzített korlát (**SEO csak saját készítésű oldalhoz**) ettől
+érvényben marad, csak máshol érvényesül: a 2. oldali helyezés a levélben
+**bizonyíték**, nem ajánlat. Az ajánlat a felmérés, illetve a felújítás —
+mindkettő szerepel a `SZOLGALTATASOK.md`-ben. A `templates.py` fölött ez
+kommentként is ott áll, hogy egy későbbi átírás se csússzon el.
+
+**Ami megépült:** `leadgen/webaudit.py` + a `web_audit` engine + három
+kampány (`seo_gap`, `web_modern`, `web_funkciok`). AI nincs benne: minden
+jel mérhető tény a letöltött oldalból.
+
+**További megszólítási okok** (hogy kevesebb kifizetett cég essen ki):
+[docs/TERV-SEO-KAMPANY.md](docs/TERV-SEO-KAMPANY.md) — mérve: az 1. találati
+oldalon álló cégek 65%-ára ma nincs szögünk.
