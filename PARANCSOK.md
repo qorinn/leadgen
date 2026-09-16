@@ -295,6 +295,12 @@ LLM_QUALITY_MODEL=claude-haiku-4-5     # claude-*       → Anthropic
 
 ## Álláshirdetés-forrás — Profession.hu (9. szakasz)  *(KIKAPCSOLVA)*
 
+> **A célcsoport 2026-09-16 óta szűkebb.** Állami intézmény és külső
+> eszközt igénylő szakma (fuvarozás, buszos személyszállítás, vagyonvédelmi
+> távfelügyelet, mezőgazdasági gép) már az ingestnél kiesik — a
+> domain-feloldás és az AI-hívás előtt, tehát nem kerül pénzbe. A nyers
+> hirdetés megmarad: ha a célcsoport változik, a `potlas` újra feldolgozza.
+
 > **⚠️ 2026-09-14 óta az `ops_pain` engine `enabled=False`.** Az alábbi
 > parancsok beszédes hibával megállnak, a napi lánc pedig kihagyja a
 > lépéseiket (`ingest-ops-pain`, `resolve-domains`, `score`, `check-ads`,

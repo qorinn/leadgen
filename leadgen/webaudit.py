@@ -96,15 +96,14 @@ ALLAPOTOK = ("enriched", "scored", "review", "ready")
 # hanem mi nem lattuk.
 _MIN_SZOVEG = 400
 
+# ⚠️ A NAGYVALLALAT-JELEK EGY HELYEN VANNAK: `engines.NAGYVALLALAT_JELEK`.
+# Ket masolat csendben elcsuszna -- ugyanaz a hibaosztaly, mint a
+# "hasznalhato kapcsolat" definiciojanal (`validate.CONTACT_USABLE_SQL`).
+#
 # ⚠️ EZ NEM SZURO, HANEM CIMKE. Ha a ceg a SAJAT cimeben/menujeben igy ir
 # magarol, valoszinubb, hogy nem harom fos vallalkozas -- de arbevetel-adatunk
 # nincs, tehat ez csak gyanu. A ceg ettol ugyanugy kaphat levelet; a cimke a
 # riportban es az atnezesnel latszik (`nagy_ceg_gyanu`).
-_NAGY_CEG_JELEK = (
-    "csoport tagja", "cegcsoport", "nemzetkozi", "leanyvallalat",
-    "franchise", "halozatunk", "tobb orszagban", "nemzetkozi halozat",
-    "multinacionalis",
-)
 
 # Hany letoltott oldal kell egy HIANY-allitashoz. Egyetlen oldalbol nem
 # jelentheto ki, hogy a siteon nincs ajanlatkero urlap.
@@ -619,7 +618,7 @@ def audit_ceg(domain: str, crawl: dict, rang: int, term: str) -> Audit:
     # web_audit cegnel sincs kitoltve), tehat a meretre csak a ceg SAJAT
     # szavaibol kovetkeztethetunk. Ez gyenge jel -- eppen ezert csak latszik,
     # nem dont.
-    out.nagy_ceg = next((w for w in _NAGY_CEG_JELEK if fold(w) in lapos_eros), "")
+    out.nagy_ceg = engines.nagy_ceg_jel(eros_kontextus)
 
     if len(osszes_szoveg) < _MIN_SZOVEG:
         # Cookie-fal, WAF-oldal vagy "keszul az oldal". Nem ertekeljuk --

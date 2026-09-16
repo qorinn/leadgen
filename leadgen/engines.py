@@ -248,6 +248,118 @@ class EngineDef:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
+#  KIKET NEM KERESUNK MEG  --  felhasznaloi dontes, 2026-09-16
+# ═══════════════════════════════════════════════════════════════════════════
+#
+# A dontes szo szerint: "nem akarok ilyen nagyvallalatoknak es allami cegeknek
+# irni, inkabb csak casualabb vallalkozasoknak, es olyanokat celozni mint akik
+# a web_funkciok, web_modern, seo_gap kampanyokban vannak".
+#
+# ⚠️ MIERT KELL EZ EGY KULON TABLA, ES MIERT NEM AZ ENGINE `exclude_hard`-ja:
+# az `OPS_PAIN.qualifier` SOHA NEM FUT LE. A `pipeline.run_qualify` csak az
+# `agency_partner` es az `ops_lookalike` utjan hivodik; az `ops_pain` cegeirol
+# a `score.py` dont (AI + grounding), kulcsszo-szures nelkul. Aki a szigoritast
+# az `_OPS_PAIN_EXCLUDE` listaba irja, az CSENDBEN semmit nem er el.
+#
+# Ezert a kapu ott van, ahol a PENZ elmegy: az ingestnel
+# (`profession._ceghez_kapcsol`), meg a domain-feloldas es az AI-hivas elott.
+
+# ─── 1. ALLAMI ES KOZINTEZMENY -- KEMENY KIZARAS ───────────────────────────
+#
+# Valos talalatok (2026-09-15, az ops_pain kikuldott listajan):
+#   "Budapesti Muszaki es Gazdasagtudomanyi Egyetem"  <- az orszag legnagyobb
+#                                                        muszaki egyeteme
+#   "Budavari Varosuzemeltetesi Kft."                 <- onkormanyzati ceg
+#   "MVM ERBE Zrt."                                   <- allami energiacsoport
+#
+# Ezeknel nem csak a meret a baj: kozbeszerzes ala esnek, a dontes hosszu, es
+# a hangnem is mas. Egy egyszemelyes fejlesztonek nem ez a piaca.
+ALLAMI_KOZINTEZMENY = (
+    "egyetem", "foiskola", "tanszek", "akademia", "kollegium",
+    "onkormanyzat", "polgarmesteri", "varosuzemelt", "telepulesuzemelt",
+    "miniszterium", "kormanyhivatal", "tankerulet", "jarasi hivatal",
+    "korhaz", "szakrendelo intezet", "intezmeny", "kozintezmeny",
+    "kozalapitvany", "nonprofit kft", "nkft", "allami",
+    "vizmuvek", "kozszolgaltato", "kozuti kezelo", "vasut", "magyar posta",
+)
+
+# ─── 2. KULSO ESZKOZT IGENYEL -- KEMENY KIZARAS ────────────────────────────
+#
+# A dontes szo szerint: "itt kulso eszkozok bevonasara is szukseg lehet az
+# egyszeru szoftverfejlesztesen kivul, mint peldaul nyomkovetes stb... Az
+# ilyen dolgok amelyek kulso eszkozoket is igenyelnek nem az en ligam".
+#
+# Valos talalatok: a lookalike kampany 29 megkeresett cegebol 9 buszos vagy
+# fuvarozo volt (JamborBusz, Komaromi Busz, TihiBusz, Cezar Tours, Transit
+# 2000, R-Teambus, Yellow Travel, Adriatransport, Fador), tovabbi 5 pedig
+# mezogazdasagi gepkereskedo. Az aktiv lookalike magok kozott ott all a
+# "vagyonvedelmi tavfelugyelet" es a "riaszto- es tuzjelzo rendszerek" is --
+# azok riasztokozpontot, kamerat, SIM-es atjelzot jelentenek.
+#
+# A hatar nem a ceg merete, hanem a PROJEKT TERMESZETE: ahol a megoldashoz
+# hardver (nyomkoveto, RFID, PLC, riaszto, merleg) is kell, ott a szoftver
+# csak a feladat egy resze.
+KULSO_ESZKOZT_IGENYEL = (
+    # ⚠️ "fuvar" ES NEM "fuvaroz": a "fuvarszervezes" es a "fuvarozasszervezes"
+    # kulonben atcsuszik. Ugyanez az "aruszallit"-nal (merve a magokon,
+    # 2026-09-16: a "kozuti aruszallitas es fuvarszervezes" mag atment).
+    "fuvar", "aruszallit", "szallitmanyoz", "logisztik", "spedic", "kamion",
+    "szemelyszallit", "busz", "taxi", "cargo", "transport",
+    "futarszolgalat", "csomagszallit", "automentes",
+    "flottakezel", "jarmukovet", "nyomkovet", "telematik", "gps-alapu",
+    "vagyonvedelem", "vagyonvedelmi", "tavfelugyelet", "riaszto",
+    "alarm", "tuzjelzo", "kamerarendszer", "beleptetorendszer",
+    "orzes-vedelem", "biztonsagi szolgalat",
+    "mezogazdasagi gep", "gepkereskedelem", "gepszerviz",
+    "ipari automatizal", "gyartosor", "plc", "scada", "rfid",
+    # ⚠️ ANGOL ALAKOK IS KELLENEK: a magyar cegnevek fele angolul irja le
+    # magat. Valos talalat: "No Limit Logistics Kft." -- a "logisztik" nem
+    # fogja meg, a "logistics" igen.
+    "logistics", "freight", "shipping", "courier", "spedition", "security",
+)
+
+# ─── 3. NAGYVALLALAT-JELEK -- CIMKE, NEM KIZARAS ───────────────────────────
+#
+# ⚠️ EZ SZANDEKOSAN PUHA JEL. A dontes masik fele: "Nem kell teljesen
+# kisvallalkozasra szukiteni, de az lenne az elsodleges." Egy Zrt. vagy egy
+# cegcsoport lehet 20 fos is -- arbevetel-adatunk pedig nincs (a `financials`
+# kezi import, es egyetlen web_audit cegnel sincs kitoltve).
+#
+# Ezert ezek CIMKET adnak (`nagy_ceg_gyanu`), nem zarnak ki: latszanak a
+# riportban es az atnezesnel, de a lead bent marad.
+NAGYVALLALAT_JELEK = (
+    "holding", "cegcsoport", "csoport tagja", "group", "nemzetkozi",
+    "multinacionalis", "leanyvallalat", "franchise", "halozatunk",
+    "tobb orszagban", "shared service", "ssc",
+)
+
+
+def nem_celcsoport(*szovegek: str) -> str:
+    """Ures sztring, ha megkereshetjuk; kulonben az INDOK.
+
+    Ket KEMENY kategoriat nez (allami/kozintezmeny, kulso eszkozt igenylo
+    szakma). A nagyvallalat-jelek SZANDEKOSAN nincsenek benne: azok cimket
+    adnak, nem kizarast.
+    """
+    lapos = fold(" ".join(sz for sz in szovegek if sz))
+    if not lapos.strip():
+        return ""
+    for szo in ALLAMI_KOZINTEZMENY:
+        if fold(szo) in lapos:
+            return f"allami/kozintezmeny ({szo})"
+    for szo in KULSO_ESZKOZT_IGENYEL:
+        if fold(szo) in lapos:
+            return f"kulso eszkozt igenylo szakma ({szo})"
+    return ""
+
+
+def nagy_ceg_jel(*szovegek: str) -> str:
+    """A nagyvallalat-gyanu jele, ha van. CIMKEHEZ, nem kizarashoz."""
+    lapos = fold(" ".join(sz for sz in szovegek if sz))
+    return next((sz for sz in NAGYVALLALAT_JELEK if fold(sz) in lapos), "")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
 #  1. UGYNOKSEGI PARTNER  (SCRAPER-PLAN 8.1)
 # ═══════════════════════════════════════════════════════════════════════════
 # Ez NEM vegfelhasznalo ceget keres, hanem partnert: marketingugynoksegeket,
@@ -400,11 +512,30 @@ FIELD_SERVICE = EngineDef(
 # kulcsszavak ELOSZURESRE valok: olcson kidobjak a nyilvanvaloan rossz
 # talalatokat, mielott egy fizetos LLM-hivast koltenenk rajuk.
 
-# A terv keresoszavai (SCRAPER-PLAN, "Honnan szedd a tesztadatot").
+# ⚠️ A KERESOKIFEJEZESEK 2026-09-16-AN ATIRODTAK -- EZ A CELZAS FO KAPCSOLOJA.
+#
+# A terv eredeti szavai a DISZPECSER-vilagbol jottek ("diszpecser",
+# "munkairanyito", "logisztikai koordinator"), es pontosan azt hoztak, amit a
+# felhasznalo nem akar: fuvarozokat, buszos cegeket, vagyonvedelmi
+# tavfelugyeletet. Merve a kikuldott listan (2026-09-15): a 26 ops_pain
+# cegbol 8 szallitmanyozo vagy logisztikai, 3 allami/onkormanyzati.
+#
+# Az uj szavak IRODAI, ADMINISZTRATIV munkakorok, amiket egy KIS ceg hirdet
+# meg -- ott a fajdalom idopont, arajanlat, szamlazas es ugyfelkoveto, vagyis
+# pontosan az, amit egy egyszeru webes rendszer (iranyitopult, CRM, portal)
+# kivalt. Ugyanaz a celcsoport, mint a `web_audit` kampanyoke.
+#
+# ⚠️ EGY KIFEJEZES TORLESE NEM AD VISSZA SEMMIT: amiert mar fizettunk, az
+# `apify_runs`-ban marad. A torolt kifejezes egyszeruen nem fut tobbe.
 _OPS_PAIN_SEARCHES = (
-    "szervizkoordinátor", "diszpécser", "munkairányító",
-    "projektkoordinátor", "logisztikai koordinátor",
-    "szerviz munkafelvevő", "ügyfélszolgálati koordinátor",
+    "irodai adminisztrátor",
+    "ügyfélszolgálati munkatárs",
+    "szerviz munkafelvevő",
+    "szervizkoordinátor",
+    "recepciós",
+    "irodai asszisztens",
+    "számlázási ügyintéző",
+    "rendelésfelvevő",
 )
 
 # A FAJDALOM jelei a hirdetes szovegeben. Merve a valos adaton (2026-08-22,
@@ -419,7 +550,14 @@ _OPS_PAIN_REQUIRE = (
     "tobb telephely", "logisztik",
 )
 
-# Ami kizarja. NEM versenytarsat jelent -- csak azt, hogy nem fit.
+# ⚠️ EZ A LISTA MA NEM FUT LE. Az `OPS_PAIN.qualifier`-t senki nem hivja: a
+# `pipeline.run_qualify` csak az `agency_partner` es az `ops_lookalike` utjan
+# hivodik, az ops_pain cegeirol pedig a `score.py` dont (AI + grounding).
+#
+# A CELCSOPORT-SZURES EZERT NEM IDE KERULT (2026-09-16), hanem az ingestbe:
+# `engines.nem_celcsoport()` + `profession._ceghez_kapcsol`. Aki ide irja,
+# az csendben semmit nem er el. A lista azert marad meg, mert a
+# `run_qualify` barmikor bekothetove valhat -- de ne ebben bizz.
 _OPS_PAIN_EXCLUDE = (
     # Sajat IT/fejlesztoi kapacitas -> nem nekunk valo
     "szoftverfejleszto", "programozo", "rendszergazda", "it osztaly",
@@ -719,8 +857,12 @@ WEB_AUDIT_SEARCHES = (
     # darabszam a napi problemaja. Ezek tipikusan 3-15 fos cegek.
     SerpSearch(
         terms=(
+            # ⚠️ A "buszberles" KIKERULT (2026-09-16, felhasznaloi dontes):
+            # a buszos cegeknel a valodi igeny nyomkovetes es flottakezeles,
+            # amihez kulso eszkoz kell. A `nem_celcsoport` amugy is kizarna.
+            # A kifejezes sosem futott le, tehat nem veszett ra penz.
             "szerszámkölcsönző", "gépkölcsönző", "sátorbérlés",
-            "rendezvénytechnika bérlés", "buszbérlés", "utánfutó kölcsönző",
+            "rendezvénytechnika bérlés", "utánfutó kölcsönző",
             "tárolóbérlés",
         ),
         locations=WEB_AUDIT_VAROSOK,

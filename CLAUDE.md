@@ -770,6 +770,41 @@ csendben); a szög ilyenkor `opportunity_angles` sorként akkor is elmentődik.
 **Az árbevétel soha nem kerülhet a levélbe** — tesztsor őrzi, hogy a 8.3
 mondata ne tartalmazzon számjegyet.
 
+**⚠️ A CÉLCSOPORT-SZŰRÉS AZ INGESTBEN VAN, NEM AZ ENGINE `exclude_hard`-jában.**
+Ez a legkönnyebben elrontható pont az `ops_pain` körül: az
+`OPS_PAIN.qualifier` **soha nem fut le**. A `pipeline.run_qualify` csak az
+`agency_partner` és az `ops_lookalike` útján hívódik, az `ops_pain` cégeiről
+pedig a `score.py` dönt (AI + grounding), kulcsszó-szűrés nélkül. Aki a
+szigorítást az `_OPS_PAIN_EXCLUDE` listába írja, az **csendben semmit nem ér
+el**. A kapu ezért ott áll, ahol a pénz elmegy: `engines.nem_celcsoport()` +
+`profession._ceghez_kapcsol`, még a domain-feloldás (~$0,005/cég), az
+enrichment és az AI-hívás előtt. Tesztsor őrzi a kapu helyét is.
+
+**Kiket nem keresünk meg (felhasználói döntés, 2026-09-16).** Szó szerint:
+*„nem akarok ilyen nagyvállalatoknak és állami cégeknek írni, inkább csak
+casualabb vállalkozásoknak"*, és *„az ilyen dolgok amelyek külső eszközöket is
+igényelnek nem az én ligám"*. Ebből **két kemény** kategória lett
+(`ALLAMI_KOZINTEZMENY`, `KULSO_ESZKOZT_IGENYEL`) és **egy puha**
+(`NAGYVALLALAT_JELEK` → csak `nagy_ceg_gyanu` címke, mert méret-adatunk nincs,
+és a döntés másik fele az volt, hogy *„nem kell teljesen kisvállalkozásra
+szűkíteni"*).
+
+A határ a külső eszköznél **nem a cég mérete, hanem a projekt természete**:
+ahol a megoldáshoz nyomkövető, riasztó, RFID vagy PLC is kell, ott a szoftver
+csak a feladat egy része. Mérve a kiküldött listán (2026-09-15): a lookalike
+29 megkeresett cégéből 9 buszos vagy fuvarozó volt, az ops_pain 26 cégéből 8
+szállítmányozó és 3 állami (köztük a **BME**).
+
+**A célzás fő kapcsolója a keresőkifejezés, nem a szűrő.** Az
+`_OPS_PAIN_SEARCHES` a diszpécser-világból jött („diszpécser",
+„munkairányító", „logisztikai koordinátor"), és pontosan azt hozta, amit a
+felhasználó nem akar. 2026-09-16 óta irodai, adminisztratív munkakörökre
+keres („irodai adminisztrátor", „recepciós", „számlázási ügyintéző"), amiket
+egy **kis** cég hirdet meg — ott a fájdalom időpont, árajánlat és
+ügyfélkövetés, vagyis amit egy egyszerű webes rendszer kivált. A már
+kifizetett kifejezésekért nem jár vissza semmi: a törölt kifejezés egyszerűen
+nem fut többé.
+
 **Az `ops_pain` és az `ops_lookalike` 2026-09-14 óta ki van kapcsolva —
 felhasználói döntés, nem technikai ok.** Szó szerint: *„túl nagy cégek vannak
 az ops_ kampányokban és nem szeretnék ilyen corporate bs-be belekerülni."* Az

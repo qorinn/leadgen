@@ -49,12 +49,31 @@ _TILTOTT_IPARAG = (
 
 
 def _tiltott_iparag(iparag: str) -> str:
-    """Ures sztring, ha az iparag rendben van; kulonben az indok."""
+    """Ures sztring, ha az iparag rendben van; kulonben az indok.
+
+    Ket kulon okbol tilthatunk, es mindketto MERT esetbol szarmazik:
+
+      1. VERSENYTARS (`_TILTOTT_IPARAG`) -- a "Melon HR Technology"
+         fajdalmabol az AI a "HR szoftver fejleszto cegek" kereset adta,
+         vagyis a sajat versenytarsainkat (2026-09-08).
+      2. NEM CELCSOPORT (`engines.nem_celcsoport`) -- allami intezmeny vagy
+         kulso eszkozt igenylo szakma. A magok kozott 2026-09-16-an ott allt
+         a "fuvarozas es szallitmanyozas", az "autobuszos szemelyszallitas"
+         es a "vagyonvedelmi tavfelugyelet" is; abbol 9 buszos es fuvarozo
+         ceget kerestunk meg.
+
+    ⚠️ A MAG SZINTJEN ALLUNK MEG, mert itt meg INGYEN all meg. Egy sorral
+    lejjebb mar keresest, crawlt es AI-hivast fizetnenk.
+    """
+    from . import engines
     from .normalize import strip_accents
     lapos = strip_accents(iparag.lower())
     for tiltott in _TILTOTT_IPARAG:
         if tiltott in lapos:
             return f"tiltott iparag ({tiltott}) -- versenytarsakat talalna"
+    indok = engines.nem_celcsoport(iparag)
+    if indok:
+        return f"nem celcsoport: {indok}"
     return ""
 
 

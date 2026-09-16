@@ -281,10 +281,40 @@ class TestMagok:
     def test_a_valodi_celiparagokat_atengedjuk(self):
         from leadgen import lookalike
         for iparag in ("gépjárműjavítás és autószerviz",
-                       "mezőgazdasági gépek gyártása és szervizelése",
-                       "távfelügyeleti és biztonságtechnikai szolgáltatás"):
+                       "cukrászda, kávéház és vendéglátás",
+                       "fogászati klinika és fogászati szolgáltatások"):
             assert not lookalike._tiltott_iparag(iparag), \
                 f"tevesen kiszurtuk: {iparag}"
+
+    def test_a_KULSO_ESZKOZT_igenylo_iparagot_kiszurjuk(self):
+        """⚠️ EZ A SZABALY 2026-09-16-AN VALTOZOTT MEG (felhasznaloi dontes).
+
+        A "mezogazdasagi gepek" es a "tavfelugyelet" KORABBAN celiparag volt,
+        es ezt a tesztsor rogzitette is. A felhasznalo szo szerinti indoka a
+        valtoztatasra: "itt kulso eszkozok bevonasara is szukseg lehet az
+        egyszeru szoftverfejlesztesen kivul, mint peldaul nyomkovetes... Az
+        ilyen dolgok amelyek kulso eszkozoket is igenyelnek nem az en ligam".
+
+        A hatar nem a ceg merete, hanem a PROJEKT termeszete: ahol hardver
+        (nyomkoveto, riaszto, RFID) is kell, ott a szoftver csak a feladat
+        egy resze. Merve: a lookalike 29 megkeresett cegebol 9 buszos vagy
+        fuvarozo volt.
+        """
+        from leadgen import lookalike
+        for iparag in ("mezőgazdasági gépek gyártása és szervizelése",
+                       "távfelügyeleti és biztonságtechnikai szolgáltatás",
+                       "fuvarozás és szállítmányozás",
+                       "autóbuszos személyszállítás"):
+            assert lookalike._tiltott_iparag(iparag), \
+                f"atengedtuk: {iparag}"
+
+    def test_az_ALLAMI_intezmenyt_kiszurjuk(self):
+        """Valos talalat (2026-09-15): a kampany megkereste a Budapesti
+        Muszaki es Gazdasagtudomanyi Egyetemet."""
+        from leadgen import lookalike
+        for iparag in ("felsőoktatási intézmény",
+                       "város- és településüzemeltetés"):
+            assert lookalike._tiltott_iparag(iparag), f"atengedtuk: {iparag}"
 
     def test_az_ELUTASITAST_is_rogzitjuk(self):
         """⚠️ EZ A TESZT PENZT OR, ES A LANC SEBESSEGET.

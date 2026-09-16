@@ -541,6 +541,13 @@ Ha a felismerés téved, az nem apró pontatlanság, hanem kínos. A
 > Amíg ki van kapcsolva, a napi lánc **nem költ rá**: se hirdetés-letöltés,
 > se domain-feloldás, se AI-hívás. A már megkeresett cégek viszont megkapják
 > a follow-upjukat.
+>
+> **2026-09-16: a célzás szigorodott**, hogy visszakapcsoláskor már a jó
+> cégeket hozza. Nem keresünk meg állami intézményt (egyetem, önkormányzat) és
+> olyan szakmát, ahol külső eszköz is kell a szoftver mellé (fuvarozás,
+> buszos személyszállítás, vagyonvédelmi távfelügyelet, mezőgazdasági gép).
+> A keresés mostantól irodai, adminisztratív állásokra megy, amiket kis cégek
+> hirdetnek.
 
 
 **Mikor:** naponta vagy hetente, ha új leadeket akarsz ebből a forrásból.

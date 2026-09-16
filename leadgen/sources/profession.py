@@ -67,7 +67,8 @@ from typing import Any
 import httpx
 from selectolax.parser import HTMLParser
 
-from .. import blocklist, db, enrich, labels, normalize, pricing, storage
+from .. import (blocklist, db, engines, enrich, labels, normalize,
+                pricing, storage)
 from ..engines import EngineDef
 from . import apify, gyujtes
 
@@ -613,6 +614,34 @@ def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict) -> None:
 
     if rekord.uj_forras:
         _szamlal("uj_hirdetes")
+
+    # ═══ CELCSOPORT-KAPU ══════════════════════════════════════════════════
+    #
+    # ⚠️ ITT ALL, ES NEM KESOBB, MERT INNENTOL PENZBE KERUL: a ceg letrejotte
+    # utan jon a domain-feloldas (Apify, ~$0.005/ceg), az enrichment es a
+    # `score.py` AI-hivasa. Egy egyetemre vagy egy fuvarozo cegre koltott
+    # feloldas akkor is elveszett penz, ha a levél sosem megy ki.
+    #
+    # ⚠️ ES NEM AZ ENGINE `exclude_hard`-jaban: az `OPS_PAIN.qualifier` SOHA
+    # nem fut le (a `pipeline.run_qualify` csak az `agency_partner` es az
+    # `ops_lookalike` utjan hivodik). Aki oda irja a szigoritast, az csendben
+    # semmit nem er el.
+    #
+    # A nyers hirdetes MEGMARAD (`sources.raw_signal`): nem adatot dobunk el,
+    # csak nem csinalunk belole leadet. Ha a celcsoport valaha valtozik, a
+    # `potlas` ujra feldolgozza oket.
+    indok = engines.nem_celcsoport(
+        cegnev, rekord.adat.get("category") or "", rekord.adat.get("title") or "")
+    if indok:
+        cur.execute(
+            """
+            update sources set processing_status = 'unmatched',
+                               processing_note = %s
+             where id = %s
+            """,
+            (f"nem celcsoport: {indok}"[:200], rekord.source_id))
+        _szamlal("nem_celcsoport")
+        return
 
     domain = rekord.extra.get("domain")
     honnan = rekord.extra.get("honnan", "nem sikerult")
