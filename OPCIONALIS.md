@@ -507,3 +507,34 @@ jel mérhető tény a letöltött oldalból.
 **További megszólítási okok** (hogy kevesebb kifizetett cég essen ki):
 [docs/TERV-SEO-KAMPANY.md](docs/TERV-SEO-KAMPANY.md) — mérve: az 1. találati
 oldalon álló cégek 65%-ára ma nincs szögünk.
+
+#### ✅ Megépült: az ajánlatkérő CTA felismerése (2026-09-25)
+
+**Éles ellenpélda:** a `legkondicionalok.hu` `web_funkciok` levele azt
+állította, hogy nem található ajánlatkérési lehetőség. A főoldalon azonban
+több feltűnő „Ajánlatkérés” gomb is `/ajanlatkeres` oldalra mutat, és a lap
+szövege kifejezetten az ott kitölthető űrlapra hívja a látogatót.
+
+**Mi történt:** az `enrich._discover_links()` csak kapcsolat, rólunk,
+szolgáltatások, impresszum, csapat és karrier aloldalt ismer fel. Az
+`/ajanlatkeres` így nem került a cache-be. A `webaudit._valodi_urlap()`
+eközben helyesen nem számította be a letöltött oldalakon lévő egymezős
+keresőt üzleti űrlapnak, de a látható, belső ajánlatkérő CTA-t sem fogadta el
+kapcsolatfelvételi útként.
+
+**Megvalósított javítás:**
+
+1. az `ajanlatkeres` / `arajanlat` útvonal és linkfelirat prioritásos
+   crawl-cél lett;
+2. a belső, egyértelmű ajánlatkérő CTA már önmagában tiltja a
+   `nincs_urlap` és `nincs_ajanlatkero` állítást;
+3. a JavaScriptes/modális megnyitók felirata és vezérlő attribútumai is
+   kapcsolatfelvételi útnak számítanak;
+4. a nyers crawl bármilyen űrlapjelzése konzervatív védőháló: bizonytalan
+   esetben inkább nem állítjuk, hogy hiányzik az űrlap;
+5. végrehajtható JavaScript vagy iframe mellett teljes böngészőrenderelés
+   nélkül nem tekintjük bizonyítottnak az űrlap vagy ajánlatkérő hiányát;
+6. minden webaudit-nyitómondat tartalmazza az ellenőrzött domaint.
+
+A változás az új auditokra érvényes. A korábban sorba állított levelek
+szövegét külön újraauditálás nélkül nem írja át.

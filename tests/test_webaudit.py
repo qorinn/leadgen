@@ -87,6 +87,59 @@ class TestUrlap:
                           '<input type="submit"></form>')
         assert webaudit._valodi_urlap(tree) is False
 
+    def test_az_ajanlatkero_link_kapcsolatfelveteli_ut(self):
+        tree = HTMLParser('<a href="/ajanlatkeres">Ajánlatkérés</a>')
+        assert webaudit._ajanlatkero_ut(tree) is True
+
+    def test_a_javascriptes_modal_gomb_kapcsolatfelveteli_ut(self):
+        tree = HTMLParser(
+            '<button data-bs-target="#arajanlatModal">Kérek ajánlatot</button>'
+        )
+        assert webaudit._ajanlatkero_ut(tree) is True
+
+    def test_a_puszta_szoveg_nem_kattinthato_ajanlatkero_ut(self):
+        tree = HTMLParser('<p>Árajánlatkérés telefonon lehetséges.</p>')
+        assert webaudit._ajanlatkero_ut(tree) is False
+
+    def test_a_javascript_miatt_a_hiany_nem_bizonyithato(self):
+        tree = HTMLParser('<main id="app"></main><script src="/app.js"></script>')
+        assert webaudit._dinamikus_urlap_lehet(tree) is True
+
+    def test_a_json_ld_nem_vegrefhajthato_javascript(self):
+        tree = HTMLParser(
+            '<script type="application/ld+json">{"@type":"LocalBusiness"}</script>'
+        )
+        assert webaudit._dinamikus_urlap_lehet(tree) is False
+
+    def test_a_cta_az_auditban_is_tiltja_a_nincs_urlap_allitast(
+            self, tmp_path, monkeypatch):
+        torzs = ('<h1>Klímaszerelés</h1>'
+                 '<a href="/ajanlatkeres">Ajánlatkérés</a>'
+                 + '<p>Megbízható helyi szolgáltatás és részletes tájékoztatás. </p>' * 12)
+        _cache(tmp_path, monkeypatch, "teszt.hu", {
+            "index": _oldal(torzs, fej=VIEWPORT),
+            "kapcsolat": _oldal(torzs, fej=VIEWPORT, cim="Kapcsolat"),
+        })
+        a = webaudit.audit_ceg("teszt.hu", JO_CRAWL, 3,
+                               "klímaszerelés Debrecen")
+        assert "nincs_urlap" not in [j.kulcs for j in a.funkciok]
+        assert "nincs_ajanlatkero" not in [j.kulcs for j in a.funkciok]
+
+    def test_a_js_es_iframe_az_auditban_is_tiltja_a_hianyallitast(
+            self, tmp_path, monkeypatch):
+        torzs = ('<h1>Klímaszerelés</h1><script src="/app.js"></script>'
+                 + '<p>Megbízható helyi szolgáltatás és részletes tájékoztatás. </p>' * 12)
+        _cache(tmp_path, monkeypatch, "teszt.hu", {
+            "index": _oldal(torzs, fej=VIEWPORT),
+            "kapcsolat": _oldal(torzs + '<iframe src="/kapcsolat-widget"></iframe>',
+                                 fej=VIEWPORT, cim="Kapcsolat"),
+        })
+        a = webaudit.audit_ceg("teszt.hu", JO_CRAWL, 3,
+                               "klímaszerelés Debrecen")
+        kulcsok = [j.kulcs for j in a.funkciok]
+        assert "nincs_urlap" not in kulcsok
+        assert "nincs_ajanlatkero" not in kulcsok
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  2. ELAVULTSAG -- a kulcsszo onmagaban keves (8.2/8.3 ismetlodo lecke)
@@ -271,7 +324,27 @@ class TestSzog:
         assert webaudit._talalati_oldal(11) == 2
         assert webaudit._talalati_oldal(21) == 3
 
-    def test_a_nyitomondat_nevelője_a_kifejezeshez_igazodik(self):
+    def test_a_nyitomondat_tartalmazza_az_ellenorzott_domaint(self):
+        a = webaudit.Audit(domain="teszt.hu", rang=11,
+                           term="autószerviz Debrecen", ertekelheto=True)
+        assert "teszt.hu" in webaudit.personalization(a, "seo")
+
+        jel = webaudit.Jel("x", 30, "van egy ellenőrzött jele", eros=True)
+        a.modern = [jel]
+        a.funkciok = [jel]
+        assert "teszt.hu" in webaudit.personalization(a, "modern")
+        assert "teszt.hu" in webaudit.personalization(a, "funkciok")
+
+    def test_a_domain_elott_helyes_a_nevelo(self):
+        jel = webaudit.Jel("x", 30, "van egy ellenőrzött jele", eros=True)
+        a = webaudit.Audit(domain="autoodor.hu", rang=11,
+                           term="autószerviz Debrecen", ertekelheto=True,
+                           modern=[jel], funkciok=[jel])
+        assert "az autoodor.hu" in webaudit.personalization(a, "seo")
+        assert "az autoodor.hu oldalt" in webaudit.personalization(a, "modern")
+        assert "az autoodor.hu oldalt" in webaudit.personalization(a, "funkciok")
+
+    def test_domain_nelkul_megmarad_a_regi_nevelo_logika(self):
         a = webaudit.Audit(rang=11, term="autószerviz Debrecen", ertekelheto=True)
         assert webaudit.personalization(a, "seo").startswith("Az „autó")
         b = webaudit.Audit(rang=11, term="fogászat Pécs", ertekelheto=True)

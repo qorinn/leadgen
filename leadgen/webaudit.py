@@ -394,6 +394,51 @@ def _valodi_urlap(tree: HTMLParser) -> bool:
     return False
 
 
+def _ajanlatkero_ut(tree: HTMLParser) -> bool:
+    """Van-e egyertelmu, kattinthato ajanlatkero ut a statikus DOM-ban.
+
+    A celoldali urlap gyakran csak kattintas utan, JavaScriptbol vagy modalban
+    jelenik meg. Ilyenkor a nyers HTML-ben nincs ket kitoltheto mezo, de a
+    latogato szamara az ajanlatkeresi lehetoseg mar a CTA-bol bizonyithato.
+    Ezert nemcsak a feliratot, hanem a JS/modalhoz hasznalt attributumokat is
+    nezzuk. Egy puszta torzsszoveg nem eleg: tenyleges interaktiv elem kell.
+    """
+    attributumok = (
+        "href", "title", "aria-label", "data-target", "data-bs-target",
+        "data-modal", "data-action", "onclick", "class", "id",
+    )
+    for elem in tree.css('a, button, [role="button"], [onclick], [data-target], '
+                         '[data-bs-target], input[type="button"], '
+                         'input[type="submit"]'):
+        reszek = [elem.text(separator=" ")]
+        reszek.extend(elem.attributes.get(k) or "" for k in attributumok)
+        # Az input gomb felirata a value-ban van, nem a node szovegeben.
+        reszek.append(elem.attributes.get("value") or "")
+        lapos = fold(" ".join(reszek))
+        if any(m in lapos for m in _FUNKCIO_MINTAK["ajanlatkero"]):
+            return True
+    return False
+
+
+def _dinamikus_urlap_lehet(tree: HTMLParser) -> bool:
+    """Lehet-e a statikus HTML-en kivul, futas kozben betoltott urlap.
+
+    Teljes bongeszorendereles nelkul egy vegrehajthato script vagy iframe
+    mogotti DOM hianya nem bizonyithato. Ilyenkor konzervativan letiltjuk az
+    urlap/ajanlatkero HIANYAROL szolo allitast. A strukturalt adatot tartalmazo
+    JSON script nem fut, ezert az onmagaban nem teszi bizonytalanna az auditot.
+    """
+    if tree.css_first("iframe"):
+        return True
+    for script in tree.css("script"):
+        tipus = fold(script.attributes.get("type") or "")
+        if tipus in ("application/ld+json", "application/json"):
+            continue
+        if script.attributes.get("src") or (script.text() or "").strip():
+            return True
+    return False
+
+
 # A hianyzo funkcio -> (jel kulcsa, pont, a levelbe illesztheto mondat).
 # EGY HELYEN, mert a mondat a levelbe SZO SZERINT bekerul: ha a szoveg es a
 # kulcs ket helyen allna, csendben elcsuszhatnanak.
@@ -408,7 +453,8 @@ _FUNKCIO_JELEK = {
 }
 
 
-def funkcio_jelek(szoveg: str, van_urlap: bool, iparag: str = "") -> list[Jel]:
+def funkcio_jelek(szoveg: str, van_urlap: bool, iparag: str = "",
+                  ajanlatkero_hiany_biztos: bool = True) -> list[Jel]:
     """A HIANYZO uzleti funkciok. ⚠️ Minden allitas "nem talaltam" erteku.
 
     ⚠️ AZ IPARAG DONTI EL, MELYIK HIANY SZAMIT -- ES AZT IS, HOGY MEGY-E
@@ -440,6 +486,8 @@ def funkcio_jelek(szoveg: str, van_urlap: bool, iparag: str = "") -> list[Jel]:
 
     hianyzik = [k for k, mintak in _FUNKCIO_MINTAK.items()
                 if not any(m in lapos for m in mintak)]
+    if not ajanlatkero_hiany_biztos and "ajanlatkero" in hianyzik:
+        hianyzik.remove("ajanlatkero")
 
     # ⚠️ A SORREND ITT DOL EL: a `personalization` az ELSO `eros` jel mondatat
     # teszi a levelbe. Eloszor az iparagban relevans hianyok jonnek,
@@ -515,18 +563,25 @@ def personalization(audit: Audit, valasztott: str) -> str:
     if valasztott == "seo":
         oldal = _talalati_oldal(audit.rang)
         nev = _OLDALSZAM_SZOVEG.get(oldal, f"{oldal}.")
+        if audit.domain:
+            return (f"A „{audit.term}” keresésben {_nevelo(audit.domain)} "
+                    f"{audit.domain} jelenleg "
+                    f"a {nev} találati oldalon jelenik meg.")
         return (f"{_nevelo(audit.term).capitalize()} „{audit.term}” keresésre "
                 f"jelenleg a {nev} találati oldalon jelenik meg az oldaluk.")
+
+    ellenorzott = (f"{_nevelo(audit.domain)} {audit.domain} oldalt"
+                   if audit.domain else "az oldalukat")
 
     if valasztott == "modern":
         # A LEGEROSEBB jel mondata megy ki, nem az osszes felsorolasa: harom
         # hiba egy bekezdesben mar szamonkeresnek hangzik.
         eros = [j for j in audit.modern if j.eros] or audit.modern
-        return f"Megnéztem az oldalukat, és {eros[0].mondat}."
+        return f"Megnéztem {ellenorzott}, és {eros[0].mondat}."
 
     if valasztott == "funkciok":
         eros = [j for j in audit.funkciok if j.eros] or audit.funkciok
-        return f"Megnéztem az oldalukat, és {eros[0].mondat}."
+        return f"Megnéztem {ellenorzott}, és {eros[0].mondat}."
     return ""
 
 
@@ -637,10 +692,27 @@ def audit_ceg(domain: str, crawl: dict, rang: int, term: str) -> Audit:
         out.seo.append(Jel("nincs_https_seo", 10,
                            "az oldal nem titkosított kapcsolaton fut"))
 
-    van_urlap = any(_valodi_urlap(t) for t in oldalak.values())
+    # Pozitiv bizonyitek vagy konzervativ bizonytalansagi kapu. A valodi urlap
+    # a legerosebb; az
+    # egyertelmu CTA akkor is eleg, ha a celoldalt/modalis urlapot JavaScript
+    # tolti be; a crawler nyers `has_form` jele pedig konzervativ vedohalo.
+    # Utobbi keresot/hirlevelet is jelenthet, a JavaScript/iframe pedig akar
+    # mas celra is szolhat, de inkabb ne kuldjunk hiany-allitast, mint hogy egy
+    # letezo, dinamikusan betoltott urlapot letagadjunk.
+    dinamikus_bizonytalansag = any(
+        _dinamikus_urlap_lehet(t) for t in oldalak.values()
+    )
+    van_urlap = (
+        any(_valodi_urlap(t) for t in oldalak.values())
+        or any(_ajanlatkero_ut(t) for t in oldalak.values())
+        or bool(crawl.get("tech", {}).get("has_form"))
+        or dinamikus_bizonytalansag
+    )
     link_szoveg = " ".join(_link_szovegek(t) for t in oldalak.values())
     out.funkciok = funkcio_jelek(osszes_szoveg + " " + link_szoveg,
-                                 van_urlap, out.iparag)
+                                 van_urlap, out.iparag,
+                                 ajanlatkero_hiany_biztos=(
+                                     not dinamikus_bizonytalansag))
     return out
 
 

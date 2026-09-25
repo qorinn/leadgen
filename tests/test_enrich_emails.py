@@ -204,6 +204,33 @@ def test_egy_hibas_link_nem_viszi_el_az_egesz_oldalt():
     assert enrich._socials(tree, "https://ceg.hu/") == ["https://facebook.com/ceg"]
 
 
+def test_az_ajanlatkero_oldal_prioritasos_crawl_cel():
+    """A celoldali urlap lehet csak az /ajanlatkeres oldalon vagy JS mogott.
+    A CTA celjat akkor is le kell tolteni, ha nem kapcsolat neven szerepel."""
+    from selectolax.parser import HTMLParser as _HP
+    tree = _HP('<a href="/ajanlatkeres">Ajánlatkérés</a>')
+    linkek = enrich._discover_links(tree, "https://ceg.hu/", "ceg")
+    assert linkek["quote"] == "https://ceg.hu/ajanlatkeres"
+
+
+def test_az_ajanlatkero_a_menu_sorrendjetol_fuggetlenul_elso():
+    """A fetch_site csak MAX_PAGES aloldalt ker le, ezert a keson szereplo
+    ajanlatkero sem csuszhat a limit moge."""
+    from selectolax.parser import HTMLParser as _HP
+    html = ''.join((
+        '<a href="/kapcsolat">Kapcsolat</a>',
+        '<a href="/rolunk">Rólunk</a>',
+        '<a href="/szolgaltatasok">Szolgáltatások</a>',
+        '<a href="/impresszum">Impresszum</a>',
+        '<a href="/csapat">Csapat</a>',
+        '<a href="/karrier">Karrier</a>',
+        '<a href="/ajanlatkeres">Ajánlatkérés</a>',
+    ))
+    linkek = enrich._discover_links(_HP(html), "https://ceg.hu/", "ceg")
+    assert list(linkek)[0] == "quote"
+    assert "quote" in list(linkek)[:enrich.MAX_PAGES]
+
+
 def test_a_keresek_teljes_fejleckeszlettel_mennek():
     """Hianyos keres = 403 a WAF-októl, es a ceg csendben kiesik.
 

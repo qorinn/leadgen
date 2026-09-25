@@ -58,6 +58,12 @@ MAX_PAGES = 6        # a fooldalon felul ennyi aloldal
 
 # Ezeket az utvonalakat keressuk (ekezet nelkuli illesztes a linkek szovegen/href-jen).
 PAGE_HINTS = {
+    # Az ajanlatkero oldal fontosabb, mint egy altalanos szolgaltatas-oldal:
+    # a webaudit csak a letoltott lapokrol mondhatja ki, hogy nem talalt
+    # kapcsolatfelveteli lehetoseget. Kulon kulcs kell, hogy a /ajanlatkeres
+    # ne vesszen el egy masik kategoria elso talalata mogott.
+    "quote": ("ajanlatkeres", "ajanlat-keres", "arajanlat", "ar-ajanlat",
+              "kerjen-ajanlatot", "request-a-quote", "quote-request"),
     "contact": ("kapcsolat", "contact", "elerhetoseg"),
     "about": ("rolunk", "about", "magunkrol", "cegunk", "bemutatkozas"),
     "services": ("szolgaltatas", "services", "mit-csinalunk", "amit-csinalunk"),
@@ -566,7 +572,10 @@ def _discover_links(tree: HTMLParser, base_url: str, host: str) -> dict[str, str
             if any(h in needle for h in hints):
                 found[key] = absolute
                 break
-    return found
+    # A dict sorrendje itt tenyleges crawl-prioritas: a fetch_site az elso
+    # MAX_PAGES elemet tolti le. Ne a HTML-ben veletlenul elobb szereplo link
+    # dontson; a PAGE_HINTS deklaralt sorrendje (ajanlatkero elol) ervenyesuljon.
+    return {key: found[key] for key in PAGE_HINTS if key in found}
 
 
 def start_urls(domain: str, original: str | None = None) -> list[str]:
