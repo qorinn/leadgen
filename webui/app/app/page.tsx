@@ -216,9 +216,8 @@ function SorbanallasSzekcio({ daily }: { daily: Daily }) {
             </p>
             {napok > 5 && (
               <p className="mt-1 text-muted-foreground">
-                Adagolj: <code>./leadgen.sh export --limit 20</code> — a follow-up mindig
-                veri a friss cold-ot ugyanabban a keretben, tehát egy nagy export nem
-                gyorsít, csak várakozó sort épít.
+                Adagolj: <code>./leadgen.sh export --limit 20</code> — egy nagy export nem
+                gyorsítja a küldést, csak várakozó sort épít.
               </p>
             )}
             {napok < 1 && (

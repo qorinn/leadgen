@@ -13,12 +13,10 @@ HAROM DONTES, AMIT ERDEMES ERTENI:
    duplikalna. Az ujrairas ezen kivul idempotens teszi az exportot: barmikor
    ujrafuttathato, ugyanaz jon ki.
 
-2. AZ EXPORT UNIOT IR: uj jeloltek + MINDEN FOLYAMATBAN LEVO lead.
-   Ez a legkonnyebben elrontheto pont az egesz integracioban. A
-   sender.build_plan a leads.csv SORABOL indul ki: ha egy mar megkeresett
-   lead kimarad a fajlbol, akkor NEM KAPJA MEG a follow-upjait -- nem hibaval,
-   hanem csendben. Ezert a folyamatban levo (queued/sent) leadek mindig
-   bekerulnek, amig a szekvenciajuk le nem zarul.
+2. AZ EXPORT UNIOT IR: uj jeloltek + MINDEN SORBAN ALLO (`queued`) lead.
+   A follow-upok 2026-09-17-tol ki vannak kapcsolva, ezert a mar kikuldott
+   (`sent`) leadek nem kerulnek vissza a leads.csv-be. A sender csak az uj,
+   meg ki nem kuldott cold leveleket tervezi.
 
 3. A DOMAIN-SZINTU TILTAS AZ UJRAIRASBOL VALO KIHAGYASSAL ERVENYESUL.
    Nem kell a do-not-contact.csv-be irnunk (az marad a guards.py tulajdona):
@@ -113,9 +111,10 @@ _COMMON_FIELDS = """
   )                                       as scraped_at
 """
 
-# 1) Folyamatban levo leadek. Ezek MINDIG bekerulnek, kulonben elmaradnak a
-#    follow-upjaik. A kampany es a personalization az outreach sorbol jon:
-#    ott van BEFAGYASZTVA a sorba allitas pillanataban.
+# 1) Sorban allo, meg ki nem kuldott leadek. A follow-upok 2026-09-17-tol ki
+#    vannak kapcsolva, ezert a mar `sent` soroknak nem kell a leads.csv-ben
+#    maradniuk. A kampany es a personalization az outreach sorbol jon: ott
+#    van BEFAGYASZTVA a sorba allitas pillanataban.
 SQL_INFLIGHT = f"""
 select {_COMMON_FIELDS},
        o.campaign                         as campaign,
@@ -125,7 +124,7 @@ select {_COMMON_FIELDS},
   from outreach o
   join companies c on c.id = o.company_id
   join contacts  ct on ct.id = o.contact_id
- where o.status in ('queued', 'sent')
+ where o.status = 'queued'
    and {_SUPPRESSED}
 """
 

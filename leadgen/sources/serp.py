@@ -35,7 +35,7 @@ from typing import Any
 from dataclasses import dataclass
 from typing import Callable
 
-from .. import blocklist, config, db, labels, normalize, pricing, storage
+from .. import blocklist, config, db, engines, labels, normalize, pricing, storage
 from ..engines import EngineDef
 from . import apify, gyujtes
 
@@ -275,6 +275,20 @@ def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict,
         _szamlal("kihagyva")
         return
 
+    if engine.key == "ops_lookalike":
+        cel_indok = engines.nem_celcsoport(
+            str(talalat.get("title") or ""),
+            str(talalat.get("description") or ""),
+            csak_kisvallalkozas=True,
+        )
+        if cel_indok:
+            cur.execute(
+                "update sources set processing_status = 'unmatched', "
+                "processing_note = %s where id = %s",
+                (f"nem celcsoport: {cel_indok}"[:200], rekord.source_id))
+            _szamlal("kihagyva")
+            return
+
     domain = normalize.normalize_domain(talalat.get("url") or "")
     cegnev = _cegnev(talalat, domain)
     nev_kulcs = normalize.normalize_company_name(cegnev)
@@ -373,7 +387,7 @@ def _forras(engine: EngineDef) -> gyujtes.Forras:
 
 def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
            dry: bool = False, refresh_days: int = 30, force: bool = False,
-           verbose: bool = True) -> dict:
+           verbose: bool = True, max_searches: int = 0) -> dict:
     """Keresesi talalatok betoltese. `max_results=0` = MINDEN UJ kereses.
 
     ⚠️ A NULLA NEM "korlatlan koltes": a `mar_lefutott` kizarja azokat a
@@ -391,8 +405,10 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
     valasztott = aktiv_actor()
     futott = set() if force else gyujtes.mar_lefutott(
         engine.key, tuple(sorted(SERP_ACTOROK)), refresh_days)
-    varo = [k for k in keresesek if (k, "") not in futott]
-    stats["kihagyott_kereses"] = len(keresesek) - len(varo)
+    osszes_varo = [k for k in keresesek if (k, "") not in futott]
+    stats["kihagyott_kereses"] = len(keresesek) - len(osszes_varo)
+    varo = osszes_varo[:max_searches] if max_searches else osszes_varo
+    stats["hatralevo"] = len(osszes_varo) - len(varo)
 
     if dry:
         keret = f"max {max_results} talalat" if max_results else "MINDEN uj kereses"
@@ -402,6 +418,8 @@ def ingest(engine: EngineDef, keresesek: tuple[str, ...], max_results: int = 0,
         if stats["kihagyott_kereses"]:
             print(f"\n  {stats['kihagyott_kereses']} kereses KIHAGYVA "
                   f"({refresh_days} napon belul mar lefutott).")
+        if stats["hatralevo"]:
+            print(f"  {stats['hatralevo']} uj kereses a kovetkezo futasra marad.")
         # ⚠️ AZ AKTIV ACTOR ARAVAL, NEM BEDROTOZOTT SZAMMAL. Az actor a
         # `.env`-bol jon, es a ketto ara kilencszeres kulonbseget mutat --
         # egy fix szam eppen a koltseg-ellenorzest tenne hasznalhatatlanna.

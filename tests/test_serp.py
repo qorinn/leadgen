@@ -119,13 +119,9 @@ class TestBiztonsag:
         kulon a ketto FUGGETLENSEGET.
         """
         e = engines.ALL_ENGINES["ops_lookalike"]
-        # ⚠️ 2026-09-14 OTA A FUGGETLENSEG A MASIK IRANYBAN LATSZIK: az engine
-        # KI van kapcsolva (nem gyujt tobbe), a kampany viszont MEG bent van a
-        # jovahagyottak kozt -- hogy a mar megkeresett cegek megkapjak a
-        # follow-upjukat. Vagyis a ketto tovabbra sem ugyanaz a kapcsolo.
-        assert e.enabled is False
+        assert e.enabled is True
         assert "ops_lookalike" in contract.APPROVED_CAMPAIGNS, \
-            "a futo sorozatok follow-upjai leallnanak"
+            "az aktiv kampany nem exportalodna"
         # A kapu HELYET rogzitjuk: a kuldest az APPROVED_CAMPAIGNS dönti el,
         # nem az `enabled`.
         import inspect
@@ -356,7 +352,7 @@ class TestMinosites:
         from leadgen import schedule
 
         argvk = [l.argv for l in schedule.lepesek()]
-        assert ["qualify", "--engine", "ops_lookalike", "--limit", "50"] in argvk
+        assert ["qualify", "--engine", "ops_lookalike", "--limit", "0"] in argvk
 
     def test_a_minosites_az_enrich_UTAN_van(self):
         from leadgen import schedule
@@ -572,6 +568,43 @@ class TestAznapiKor:
             forras = inspect.getsource(fv)
             assert '"limit %s" if limit else ""' in forras, \
                 f"a(z) {fv.__name__} `limit=0` eseten NULLA sort dolgozna fel"
+
+
+class TestKeresesRotacio:
+    def test_a_napi_limit_a_mar_lefutottak_kiszurese_UTAN_vag(self, monkeypatch):
+        """Ha elobb vagjuk le a lista elejet, a napi lanc orokre ugyanazokat
+        a friss kereseket latja, es sosem jut el a kovetkezokig."""
+        from leadgen.sources import gyujtes, serp
+
+        monkeypatch.setattr(gyujtes, "mar_lefutott",
+                            lambda *a, **k: {("elso", ""), ("masodik", "")})
+        kapott = {}
+
+        def futtat(forras, engine, lekerdezesek, max_results, stats, **kwargs):
+            kapott["terms"] = [l.term for l in lekerdezesek]
+
+        monkeypatch.setattr(gyujtes, "futtat", futtat)
+        serp.ingest(
+            engines.ALL_ENGINES["web_audit"],
+            keresesek=("elso", "masodik", "harmadik", "negyedik", "otodik"),
+            max_searches=2,
+            verbose=False,
+        )
+
+        assert kapott["terms"] == ["harmadik", "negyedik"]
+
+    def test_a_napi_lanc_a_kuldesi_kerethez_igazitja_a_scrapet(self, monkeypatch):
+        from leadgen import schedule
+
+        # 170 leveles napi limithez 15% tartalekkal 196 feldolgozhato leadet
+        # celzunk. A forrasok csak felső korlatot kapnak, igy a dedup miatt
+        # ures napon nem koltunk tobbet.
+        monkeypatch.setattr(schedule.config, "daily_lead_target", lambda: 196)
+        argvk = {l.nev: l.argv for l in schedule.lepesek()}
+        assert argvk["ingest"][-1] == "196"
+        assert argvk["ingest-ops-pain"][-1] == "98"
+        assert argvk["ingest-webaudit"][-1] == "40"
+        assert argvk["resolve-domains"][-1] == "98"
 
 
 class TestHibasValasz:

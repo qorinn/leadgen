@@ -203,9 +203,10 @@ def erdemes_tisztitani(nev: str) -> bool:
 
 # A cimke, ami azt jelenti: EBBOL A NEVBOL NEM LESZ MEGSZOLITAS.
 CIMKE_NINCS_NEV = "nev_nem_hasznalhato"
+CIMKE_NEV_UTKOZES = "cegnev_egyezes"
 
 
-def _atvezet(company_id, regi: str, uj: str) -> None:
+def _atvezet(company_id, regi: str, uj: str) -> bool:
     """A tisztitott nev atvezetese.
 
     ⚠️ A NEVET SOSEM NULLAZZUK -- KET OKBOL, ES MINDKETTO ELESBEN DERULT KI
@@ -225,19 +226,53 @@ def _atvezet(company_id, regi: str, uj: str) -> None:
     """
     with db.connect() as conn, conn.cursor() as cur:
         if uj:
+            uj_kulcs = normalize.normalize_company_name(uj)
+            # A nev+varos csak domain nelkuli cegnel fallback kulcs. Egy
+            # tisztitas azonban ket, korabban kulon felvitt rekordot ugyanoda
+            # vihet. Ilyenkor NEM olvasztunk ossze automatikusan: lehet, hogy
+            # a ket rekordhoz mar kulon forras, kontakt vagy kikuldes tartozik.
+            # A jeloltet lezarjuk (name_raw gyorsitotar), es audit-cimket
+            # kap; igy a napi lanc nem all meg es nem fizetunk ujra erte.
+            cur.execute(
+                """select masik.id
+                     from companies sajat
+                     join companies masik
+                       on masik.id <> sajat.id
+                      and masik.normalized_domain is null
+                      and masik.name_key = %s
+                      and masik.city = sajat.city
+                    where sajat.id = %s
+                    for update of masik""",
+                (uj_kulcs, company_id),
+            )
+            utkozo = cur.fetchone()
+            if utkozo:
+                cur.execute(
+                    "update companies set name_raw = coalesce(name_raw, company_name) "
+                    " where id = %s",
+                    (company_id,),
+                )
+                labels.set_label(cur, company_id, CIMKE_NEV_UTKOZES, {
+                    "cel_company_id": str(utkozo["id"]),
+                    "javasolt_nev": uj,
+                    "nyers_nev": (regi or "")[:200],
+                })
+                return False
             cur.execute(
                 """update companies
                       set name_raw = coalesce(name_raw, company_name),
                           company_name = %s, name_key = %s
                     where id = %s""",
-                (uj, normalize.normalize_company_name(uj), company_id))
+                (uj, uj_kulcs, company_id))
             labels.clear_label(cur, company_id, CIMKE_NINCS_NEV)
+            labels.clear_label(cur, company_id, CIMKE_NEV_UTKOZES)
         else:
             cur.execute(
                 "update companies set name_raw = coalesce(name_raw, company_name) "
                 " where id = %s", (company_id,))
             labels.set_label(cur, company_id, CIMKE_NINCS_NEV,
                              {"nyers": (regi or "")[:200]})
+        return True
 
 
 def feldolgoz(campaign: str = "", limit: int = 0, dry: bool = False,
@@ -247,7 +282,8 @@ def feldolgoz(campaign: str = "", limit: int = 0, dry: bool = False,
     ⚠️ A `name_raw` A GYORSITOTAR: ami ki van toltve, azt mar megnezte ez a
     lepes -- ujra nem fizetunk erte. A `--limit 0` MINDET jelenti.
     """
-    stats = {"vizsgalt": 0, "ai": 0, "szabaly": 0, "nincs": 0, "valtozatlan": 0}
+    stats = {"vizsgalt": 0, "ai": 0, "szabaly": 0, "nincs": 0,
+             "valtozatlan": 0, "nev_utkozes": 0}
     szures = "and c.campaign = %(kampany)s" if campaign else ""
     korlat = "limit %(limit)s" if limit else ""
     rows = db.query(f"""
@@ -291,7 +327,8 @@ def feldolgoz(campaign: str = "", limit: int = 0, dry: bool = False,
         if verbose:
             nyil = "->" if uj else "-> (semleges megszolitas)"
             print(f"  [{honnan:<7}] {r['company_name'][:40]:<42} {nyil} {uj}")
-        _atvezet(r["id"], r["company_name"], uj)
+        if not _atvezet(r["id"], r["company_name"], uj):
+            stats["nev_utkozes"] += 1
 
     # ⚠️ AMIT NEM KELLETT TISZTITANI, AZT IS MEGJELOLJUK -- kulonben minden
     # futas ujra vegignezne oket, es a "meg nem vizsgalt" szam sosem fogyna.
@@ -303,7 +340,8 @@ def feldolgoz(campaign: str = "", limit: int = 0, dry: bool = False,
 
     if verbose:
         print(f"\n  vizsgalt={stats['vizsgalt']}  AI={stats['ai']}  "
-              f"szabaly={stats['szabaly']}  nev nelkul={stats['nincs']}")
+              f"szabaly={stats['szabaly']}  nev nelkul={stats['nincs']}  "
+              f"nev-utkozes={stats['nev_utkozes']}")
         konyv.riport("TOKENEK ES KOLTSEG (ez a futas)")
     stats["usd"] = konyv.osszes_koltseg
     return stats

@@ -12,8 +12,8 @@ MIERT SUBPROCESS (es miert nem importaljuk a kuldot):
 Ugyanaz az indok, mint a `report._sender_state()`-nel: a kuldo a rendszer
 `python3`-jan fut (3.9.6), lapos importokkal, a sajat konyvtarabol. A venv
 Pythonjabol nem importalhato. De a fontosabb ok nem technikai: a TERV a
-kuldo tulajdona. A `sender.build_plan()` tudja a follow-up sorrendet, a
-DNC-t, a `verify.looks_unsendable()` szurest es a kampany szerinti
+kuldo tulajdona. A `sender.build_plan()` tudja az aktiv letrat (jelenleg csak
+`cold`), a DNC-t, a `verify.looks_unsendable()` szurest es a kampany szerinti
 sablonvalasztast. Ha ezt itt ujraimplementalnank, a felulet MAST mutatna,
 mint ami kimegy -- pont azt a hibat, ami ellen ez az egesz kepernyo van.
 

@@ -333,13 +333,50 @@ NAGYVALLALAT_JELEK = (
     "tobb orszagban", "shared service", "ssc",
 )
 
+# Az ops kampanyoknal a meret mar nem csak cimke. A Profession-forras
+# szerkezetileg sok nagy munkaltatot hoz, ezert itt csak olyan eros jeleket
+# hasznalunk, amelyeknel inkabb elveszitunk egy ritka jo leadet, mintsem
+# corporate listat epitsunk. A sima "Kft." nem meretjel; a Zrt./Nyrt. igen.
+OPS_NEM_KISVALLALKOZAS = (
+    " zrt", " nyrt", "holding", "cegcsoport", "company group",
+    "multinacionalis", "nemzetkozi vallalat", "shared service", " ssc",
+    "uzleti tamogato kozpont", "bank", "biztosito", "biztositas",
+    "broker", "telekommunikacio", "legitarsasag", "repuloter",
+    "aruhazlanc", "uzletlanc", "orszagos halozat",
+)
 
-def nem_celcsoport(*szovegek: str) -> str:
+# Engedelyezo lista az ops lookalike magokhoz. Nem eleg, hogy egy iparag nem
+# tiltott: fizetos Google-kereses csak olyan helyi szolgaltato vertikumra
+# indulhat, amelyhez egy egyszeru ugyfel-, rendeles-, idopont- vagy
+# munkalapkezelo webalkalmazas realisan illik.
+OPS_KKV_IPARAG_JELEK = (
+    "autoszerviz", "gepjarmujav", "gumiszerviz", "karosszeria",
+    "szerviz", "javito", "javitas", "karbantart",
+    "epitoipari kivitelez", "kivitelezo", "epuletgepesz", "klima",
+    "villanyszerel", "vizszerel", "kemeny", "nyilaszaro",
+    "kert", "takarit", "nyomda",
+    "cukrasz", "kavehaz", "etterem", "vendeglatas",
+    "fogasz", "maganegeszseg", "allatorvos", "szepseg",
+    "konyvel", "ugyved", "ingatlan",
+)
+
+# A Profession-hirdetesbol mar az Apify-talalat beerkezese utan, de minden
+# tovabbi fizetos lepes (domainfeloldas, crawl, AI) elott eldontheto, hogy a
+# szerep konkret operativ szolgaltatasi folyamatot jelez-e. A generikus
+# admin/recepcios/ugyfelszolgalati kereseket ezert nem futtatjuk tovabb.
+OPS_PAIN_RELEVANCIA_JELEK = (
+    "szerviz", "munkafelvevo", "rendelesfelvevo", "karbantart",
+    "javitas", "javito", "szerelo", "kivitelez", "munkalap",
+)
+
+
+def nem_celcsoport(*szovegek: str, csak_kisvallalkozas: bool = False) -> str:
     """Ures sztring, ha megkereshetjuk; kulonben az INDOK.
 
-    Ket KEMENY kategoriat nez (allami/kozintezmeny, kulso eszkozt igenylo
-    szakma). A nagyvallalat-jelek SZANDEKOSAN nincsenek benne: azok cimket
-    adnak, nem kizarast.
+    Alapesetben ket KEMENY kategoriat nez (allami/kozintezmeny, kulso eszkozt
+    igenylo szakma). A `csak_kisvallalkozas=True` az ops kampanyok eros
+    nagyvallalati jeleit is kizarja; mas engine-eknel ezek tovabbra is csak
+    cimket adnak.
     """
     lapos = fold(" ".join(sz for sz in szovegek if sz))
     if not lapos.strip():
@@ -350,6 +387,36 @@ def nem_celcsoport(*szovegek: str) -> str:
     for szo in KULSO_ESZKOZT_IGENYEL:
         if fold(szo) in lapos:
             return f"kulso eszkozt igenylo szakma ({szo})"
+    if csak_kisvallalkozas:
+        # A jogi forma ele szokoz kerul, igy a "zrt" nem illeszkedik egy
+        # hosszabb szo kozepere. A tobbi elem onmagaban is eros szervezeti
+        # vagy iparagi jel.
+        keretezett = f" {lapos} "
+        for szo in OPS_NEM_KISVALLALKOZAS:
+            if fold(szo) in keretezett:
+                return f"nem kisvallalkozas ({szo.strip()})"
+    return ""
+
+
+def ops_pain_nem_relevans(*szovegek: str) -> str:
+    """Ures, ha konkret kisvallalati operativ folyamatot jelez a hirdetes."""
+    indok = nem_celcsoport(*szovegek, csak_kisvallalkozas=True)
+    if indok:
+        return indok
+    lapos = fold(" ".join(sz for sz in szovegek if sz))
+    if not any(fold(jel) in lapos for jel in OPS_PAIN_RELEVANCIA_JELEK):
+        return "nincs konkret szerviz/rendeles/kivitelezesi folyamat"
+    return ""
+
+
+def ops_iparag_nem_relevans(iparag: str) -> str:
+    """Engedelyezo listas kapu a fizetos lookalike-kereses ele."""
+    indok = nem_celcsoport(iparag, csak_kisvallalkozas=True)
+    if indok:
+        return indok
+    lapos = fold(iparag)
+    if not any(fold(jel) in lapos for jel in OPS_KKV_IPARAG_JELEK):
+        return "nem engedelyezett kisvallalati szolgaltato iparag"
     return ""
 
 
@@ -528,13 +595,8 @@ FIELD_SERVICE = EngineDef(
 # ⚠️ EGY KIFEJEZES TORLESE NEM AD VISSZA SEMMIT: amiert mar fizettunk, az
 # `apify_runs`-ban marad. A torolt kifejezes egyszeruen nem fut tobbe.
 _OPS_PAIN_SEARCHES = (
-    "irodai adminisztrátor",
-    "ügyfélszolgálati munkatárs",
     "szerviz munkafelvevő",
     "szervizkoordinátor",
-    "recepciós",
-    "irodai asszisztens",
-    "számlázási ügyintéző",
     "rendelésfelvevő",
 )
 
@@ -586,7 +648,7 @@ OPS_PAIN = EngineDef(
     campaign="ops_pain",
     best_offer="webapp",
     base_score=40,          # a terv legerosebb engine-je
-    # ⚠️ KIKAPCSOLVA 2026-09-14 -- FELHASZNALOI DONTES, NEM TECHNIKAI OK.
+    # 2026-09-21-EN UJRA BEKAPCSOLVA, SZIGORU KKV-KAPUVAL.
     #
     # Szo szerint: "tul nagy cegek vannak az ops_ kampanyokban es nem
     # szeretnek ilyen corporate bs-be belekerulni". Az allashirdetest fizeto
@@ -598,14 +660,10 @@ OPS_PAIN = EngineDef(
     # lepeseket (`schedule._ENGINE_LEPESEK`) -- koztuk a fizetoseket:
     # Profession-ingest, domain-feloldas, `score` (AI), `pozicio-cimek` (AI).
     #
-    # AMIT NEM JELENT: a mar FUTO sorozatok leallitasat. A kampany
-    # SZANDEKOSAN bent marad a `contract.APPROVED_CAMPAIGNS`-ben, amig a mar
-    # megkeresett cegek meg nem kapjak a follow-upjukat (az utolso cold
-    # 2026-09-11, FU1_DELAY_DAYS=5, tehat 09-17 utan vehetok ki). Ez a ketto
-    # kulon kapcsolo -- lasd CLAUDE.md: "az `enabled` NEM a kuldes kapuja".
-    #
-    # VISSZAKAPCSOLAS: ez az egy sor. A kod, a sablonok es a magok megvannak.
-    enabled=False,
+    # A visszakapcsolas feltetele teljesult: a keresesi lista mar csak konkret
+    # operativ szerepeket tartalmaz, a Profession-forras pedig a domain-
+    # feloldas elott futtatja a kisvallalati relevancia-kaput.
+    enabled=True,
     qualifier=Qualifier(
         require_any=_OPS_PAIN_REQUIRE,
         exclude_hard=_OPS_PAIN_EXCLUDE,
@@ -703,7 +761,7 @@ OPS_LOOKALIKE = EngineDef(
     # gyujtson, es lassuk, ha hibara fut - a kuldesbe meg nem kell hozzaadni
     # az eredmenyeket".
     #
-    # ⚠️ KIKAPCSOLVA 2026-09-14, az `ops_pain`-nel EGYUTT es UGYANAZERT.
+    # 2026-09-21-EN UJRA BEKAPCSOLVA, az `ops_pain`-nel egyutt.
     #
     # Ez az engine az `ops_pain` fajdalmaibol szarmaztat kereseseket, tehat
     # ugyanabba a meretsavba talal bele -- a forras-ceg nagy, a hasonlo ceg
@@ -714,9 +772,9 @@ OPS_LOOKALIKE = EngineDef(
     # `engines.get()`-et (kezi parancsok) es a napi lanc lepeseit
     # (`schedule._ENGINE_LEPESEK`: kereses, `lookalike-seeds`,
     # `lookalike-mondatok` -- ebbol harom FIZETOS). NEM zarja a kuldest: azt
-    # a `contract.APPROVED_CAMPAIGNS` dönti el, es a mar futo sorozatok
-    # kedveert az meg egy ideig bent marad.
-    enabled=False,
+    # a `contract.APPROVED_CAMPAIGNS` donti el. A regi, tul tag magokat a
+    # `lookalike.keresesek()` kiszuri, nem indit rajuk fizetos keresest.
+    enabled=True,
     qualifier=Qualifier(
         # Az ELOSZURES: olyan jeleket keresunk a ceg sajat weboldalan, amik
         # mukodesi osszetettsegre utalnak. NEM a fajdalom bizonyiteka -- csak
@@ -839,6 +897,10 @@ WEB_AUDIT_NEM_CEG = (
 WEB_AUDIT_VAROSOK = (
     "Budapest", "Debrecen", "Szeged", "Pécs",
     "Győr", "Miskolc", "Nyíregyháza", "Kecskemét",
+    "Székesfehérvár", "Szombathely", "Szolnok", "Tatabánya",
+    "Kaposvár", "Békéscsaba", "Zalaegerszeg", "Eger",
+    "Veszprém", "Sopron", "Érd", "Dunaújváros",
+    "Hódmezővásárhely", "Nagykanizsa", "Siófok", "Keszthely",
 )
 
 WEB_AUDIT_SEARCHES = (

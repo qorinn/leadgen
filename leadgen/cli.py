@@ -289,14 +289,15 @@ def _cmd_ingest_lookalike(args: argparse.Namespace) -> int:
     engine = engines.ALL_ENGINES["ops_lookalike"]
     print(f"Engine: {engine.label}")
     _kikapcsolt_engine_stop(engine)
-    kifejezesek = tuple(lookalike.keresesek(limit=args.limit_searches))
+    kifejezesek = tuple(lookalike.keresesek())
     if not kifejezesek:
         print("  Nincs egyetlen keresokifejezes sem.")
         print("  Eloszor a magokat kell elkesziteni:")
         print("    ./leadgen.sh lookalike seeds")
         return 0
     serp.ingest(engine, keresesek=kifejezesek, max_results=args.max_results,
-                dry=args.dry, refresh_days=args.refresh_days, force=args.force)
+                dry=args.dry, refresh_days=args.refresh_days, force=args.force,
+                max_searches=args.limit_searches)
     if not args.dry:
         print("\n  ⚠️ Ezek a cegek NEM kapnak levelet: az `ops_lookalike`")
         print("     kampany nincs a contract.APPROVED_CAMPAIGNS-ben.")
@@ -308,10 +309,9 @@ def _cmd_ingest_webaudit(args: argparse.Namespace) -> int:
     engine = engines.ALL_ENGINES["web_audit"]
     print(f"Engine: {engine.label}")
     kifejezesek = engines.serp_kifejezesek(engine)
-    if args.limit_searches:
-        kifejezesek = kifejezesek[:args.limit_searches]
     serp.ingest(engine, keresesek=kifejezesek, max_results=args.max_results,
-                dry=args.dry, refresh_days=args.refresh_days, force=args.force)
+                dry=args.dry, refresh_days=args.refresh_days, force=args.force,
+                max_searches=args.limit_searches)
     if not args.dry:
         print("\n  A cegek `new` allapotban vannak. Kovetkezo ket lepes:")
         print("    ./leadgen.sh enrich        # a weboldaluk letoltese")

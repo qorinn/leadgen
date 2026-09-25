@@ -965,24 +965,14 @@ def for_campaign(name: str | None) -> tuple:
 cold, follow_up_1, follow_up_2 = CAMPAIGNS[DEFAULT_CAMPAIGN]
 
 
-# A letra sorrendje. Uj fokot ide vegy fel, es allitsd be a napokat a
-# config.py-ban. Minden fok az EREDETI cold datumatol szamit.
+# A letra sorrendje. 2026-09-17-tol CSAK az elso cold level aktiv
+# (felhasznaloi dontes: a follow-upok nem hoztak valaszt, csak a napi keretet
+# fogyasztottak). A regi follow-up sablonok SZANDEKOSAN bent maradnak:
+# a `sent.csv` torteneti `template` ertekei igy ertelmezhetok maradnak, es a
+# korabbi kikuldesi elozmenyeket sem kell atirni vagy torolni.
 #
-# !! A HARMADIK LEVEL 2026-09-10 OTA NEM MEGY KI (felhasznaloi dontes).
-#
-# A SZOVEGE SZANDEKOSAN BENT MARAD (`follow_up_2`, `CAMPAIGNS`): a
-# visszakapcsolas igy egyetlen sor, es a mar KIKULDOTT harmadik levelek
-# nyoma sem valik ertelmezhetetlenne. A `sender._stage_of` ugyanis a
-# `sent.csv` `template` mezoibol vezeti le a fokot, es tovabbra is
-# felismeri a `follow_up_2`-t -- aki mar megkapta, "done" marad.
-#
-# AKI MOST FOLYAMATBAN VAN:
-#   cold fokon        -> kap meg egy follow_up_1-et, aztan vege
-#   follow_up_1 fokon -> nem kap tobbet (nincs kovetkezo fok a letran)
-#   follow_up_2 fokon -> mar eddig is "done" volt
-#
-# Ez tehat NEM igenyel adatmigraciot: a letra rovidulese magatol hat.
+# Ez nem igenyel adatmigraciot. A `sender.build_plan()` ebbol a listabol
+# dolgozik, ezert barmely mar kikuldott `cold` utan nincs kovetkezo fok.
 LADDER = [
     ("cold", 0, cold),
-    ("follow_up_1", config.FU1_DELAY_DAYS, follow_up_1),
 ]

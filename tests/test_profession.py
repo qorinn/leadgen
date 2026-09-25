@@ -75,37 +75,18 @@ class TestEngineDefinicio:
     def test_az_ops_pain_letezik(self):
         assert "ops_pain" in engines.ALL_ENGINES
 
-    def test_ki_van_kapcsolva(self):
-        """KIKAPCSOLVA 2026-09-14 (elotte 09-07 ota aktiv volt).
+    def test_be_van_kapcsolva(self):
+        """2026-09-21: a szigoru korai KKV-kapuval ujra aktiv."""
+        assert engines.ALL_ENGINES["ops_pain"].enabled is True
 
-        ⚠️ EZ FELHASZNALOI DONTES, NEM TECHNIKAI OK. Szo szerint: "tul nagy
-        cegek vannak az ops_ kampanyokban es nem szeretnek ilyen corporate
-        bs-be belekerulni". Az allashirdetest fizeto ceg szerkezetileg
-        nagyobb, mint a `web_audit` celcsoportja (helyi kisvallalkozas).
-
-        A tesztsor SZANDEKOSAN rogziti az allapotot MINDKET iranyban: a
-        visszakapcsolas is kimondott dontes legyen, ne egy `engines.py` sor
-        mellekhatasa. A definicio, a sablonok es a kod EPEN maradnak --
-        a visszakapcsolas egyetlen sor.
-        """
-        assert engines.ALL_ENGINES["ops_pain"].enabled is False
-
-    def test_a_kikapcsolt_engine_nem_koltekezik_a_napi_lancban(self):
-        """⚠️ EZ A TESZT PENZT OR.
-
-        2026-09-14-ig az `enabled` CSAK az `engines.get()`-et zarta: a napi
-        lanc fixen felsorolta a lepeseket, tehat egy kikapcsolt engine
-        FIZETOS lepesei (Apify-ingest, domain-feloldas, `score` AI,
-        `pozicio-cimek` AI) minden reggel tovabb futottak volna. Nem
-        hibakent latszana, hanem sehogy: a lanc zolden fut, a szamla no.
-        """
+    def test_a_bekapcsolt_engine_lepesei_futnak_a_napi_lancban(self):
         from leadgen import schedule
 
         nevek = [l.nev for l in schedule.lepesek()]
         for lepes in ("ingest-ops-pain", "resolve-domains", "score",
                       "pozicio-cimek", "check-ads"):
-            assert lepes not in nevek, \
-                f"a kikapcsolt ops_pain lepese meg fut a lancban: {lepes}"
+            assert lepes in nevek, \
+                f"a bekapcsolt ops_pain lepese hianyzik a lancbol: {lepes}"
 
     def test_a_KIKAPCSOLT_engine_qualifyra_hibat_dob(self):
         """A `get()` kapuja tovabbra is el -- a `field_service` a peldany.

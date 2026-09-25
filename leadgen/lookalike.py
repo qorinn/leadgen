@@ -19,7 +19,7 @@ fejlecet.
 """
 from __future__ import annotations
 
-from . import config, db, llm, pricing, prompts
+from . import config, db, engines, llm, pricing, prompts
 
 # Ennel bizonytalanabb iparag-besorolasbol nem keresunk. A rossz besorolas
 # nem "kicsit rosszabb" talalatokat ad, hanem TELJESEN mas iparagot -- es
@@ -65,13 +65,12 @@ def _tiltott_iparag(iparag: str) -> str:
     ⚠️ A MAG SZINTJEN ALLUNK MEG, mert itt meg INGYEN all meg. Egy sorral
     lejjebb mar keresest, crawlt es AI-hivast fizetnenk.
     """
-    from . import engines
     from .normalize import strip_accents
     lapos = strip_accents(iparag.lower())
     for tiltott in _TILTOTT_IPARAG:
         if tiltott in lapos:
             return f"tiltott iparag ({tiltott}) -- versenytarsakat talalna"
-    indok = engines.nem_celcsoport(iparag)
+    indok = engines.ops_iparag_nem_relevans(iparag)
     if indok:
         return f"nem celcsoport: {indok}"
     return ""
@@ -127,6 +126,20 @@ def magok_keszitese(limit: int = 20, dry: bool = False, verbose: bool = True,
 
     for r in rows:
         stats["vizsgalt"] += 1
+        # A forrasceg Profession-kategoriaja meg az AI-hivas elott
+        # rendelkezesre all. Ha mar ebbol biztos, hogy nem konkret
+        # szerviz/rendeles/kivitelezesi kisvallalati folyamat, nem fizetunk
+        # iparag- es keresokifejezes-generalasert.
+        korai_indok = engines.ops_pain_nem_relevans(
+            r["company_name"] or "", r["industry"] or "")
+        if korai_indok:
+            stats["kihagyva"] += 1
+            if verbose:
+                print(f"  ⃠ {str(r['company_name'])[:30]:<32} {korai_indok}")
+            if not dry:
+                _elutasitas_rogzitese(r, "", 0.0, "deterministic-filter",
+                                      korai_indok)
+            continue
         user = prompts.lookalike_seed_user(
             cegnev=r["company_name"] or "", telepules=r["city"] or "",
             kategoria=r["industry"] or "", pain=r["pain"] or "",
@@ -293,6 +306,12 @@ def mondatok_frissitese(limit: int = 100, dry: bool = False,
 
     for r in rows:
         stats["vizsgalt"] += 1
+        # A regi, most mar nem engedelyezett magokra nyitomondatot sem
+        # generalunk. Kulonben ugyan a Google-keresest megfogna a kapu, de
+        # az azt megelozo napi AI-hivasra tovabbra is koltenenk.
+        if _tiltott_iparag(str(r["iparag"] or "")):
+            stats["elvetve"] += 1
+            continue
         user = (f"Iparag: {r['iparag']}\n"
                 f"Jellemzo problema: {r['problema'] or r['pain'] or ''}")
         try:
@@ -341,13 +360,18 @@ def keresesek(limit: int = 0) -> list[str]:
     koltsegfek.
     """
     rows = db.query("""
-        select keresesek from lookalike_seeds
+        select iparag, keresesek from lookalike_seeds
          where aktiv and jsonb_array_length(keresesek) > 0
          order by created_at
     """)
     ki: list[str] = []
     latott: set[str] = set()
     for r in rows:
+        # A regi magok a szigoritas elott keletkeztek. Nem modositjuk vagy
+        # toroljuk oket, de fizetos keresest csak a mostani engedelyezo
+        # listan atmeno iparag indithat.
+        if _tiltott_iparag(str(r["iparag"] or "")):
+            continue
         for k in r["keresesek"] or []:
             kulcs = str(k).strip()
             if kulcs and kulcs.lower() not in latott:

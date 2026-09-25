@@ -416,7 +416,7 @@ Query) áll át, azt egyszerre kell megtenni minden oldalon — nem fázisonkén
 **Mi történt:** a WEBUI-TERV.md F7 pontosan megadja a `/api/send/preview`
 válaszát: `token`, `lejar`, `levelek[]`, `mai_keret`, `terv_meret`. Az
 időablak (`limits.in_send_window()`) nincs köztük. Márpedig az ablakon kívül
-— hétköznap 8–17 órán kívül, vagy hétvégén — a `sender.py --live` lefuttatja
+— vasárnap–péntek 8–17 órán kívül, vagy szombaton — a `sender.py --live` lefuttatja
 a védelmi kört, majd `exit 0`-val kilép **anélkül, hogy bármit kiküldene**.
 
 **Mit döntöttünk (felhasználói döntés, 2026-08-30):** a válasz két mezővel

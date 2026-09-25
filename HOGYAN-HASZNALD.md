@@ -67,7 +67,8 @@ python3 deliverability.py    # napi jelentés
 cd .. && ./leadgen.sh feedback   # a nap eredménye vissza az adatbázisba
 ```
 
-Küldeni **hétköznap 8:00 és 17:00 között** lehet. Hétvégén a program nem küld.
+Küldeni **vasárnaptól péntekig 8:00 és 17:00 között** lehet. Szombaton a
+program nem küld.
 
 > **Ez a rutin rövidebb lesz, ha bekapcsolod az automatikus futást.**
 > A gyűjtést, a feldolgozást és az átadást a gép is elvégezheti minden
@@ -241,10 +242,9 @@ lista — abból kiválaszthatod, melyikre menjen a levél. A rendszer elmenti a
 választást (onnantól ez a cég alapértelmezett címe), újraírja a listát, és
 új előnézetet kell kérned.
 
-> A választó **csak az első (cold) leveleknél** jelenik meg. Aki már kapott
-> levelet és follow-upra vár, annál a cím nem cserélhető: a rendszer a
-> címhez köti, hol tart a beszélgetés, tehát egy új címen újra a bemutatkozó
-> levelet kapná meg ugyanaz a cég.
+> A választó csak a még ki nem küldött cold leveleknél jelenik meg. A
+> follow-upok 2026-09-17-től ki vannak kapcsolva, ezért már kiküldött levél
+> címzettjét nem kell következő fok miatt módosítani.
 
 ### 3.3 Éles küldés
 
@@ -257,9 +257,8 @@ python3 sender.py --live --limit 5    # csak 5 levél ebben a futásban
 egy új postafiókból hirtelen sok levelet küldeni a leggyorsabb út a spam
 mappába. A keret magától emelkedik, ha jól mennek a levelek.
 
-> **Fontos:** a válaszra várókat (follow-up) **mindig előbb küldi ki**, mint
-> az újakat. Tehát ha sok leadet töltesz be, attól nem megy ki több levél —
-> csak hosszabb lesz a sor.
+> **Fontos:** csak cold levelek mennek ki. Ha sok leadet töltesz be, attól
+> nem megy ki több levél — csak hosszabb lesz a sor.
 
 **Ugyanez böngészőből.** A `./leadgen.sh ui` **Küldés** oldalán a 3.2 és a
 3.3 lépés egyben elvégezhető: kérsz egy előnézetet (ott a teljes levelek
@@ -531,23 +530,16 @@ Ha a felismerés téved, az nem apró pontatlanság, hanem kínos. A
 
 ---
 
-## 8. folyamat — Álláshirdetés-alapú leadek  *(KIKAPCSOLVA)*
+## 8. folyamat — Álláshirdetés-alapú leadek  *(AKTÍV)*
 
-> **⚠️ Ez a forrás 2026-09-14 óta nem fut.** A te döntésed: túl nagy cégeket
-> hozott. A leírás azért marad itt, mert a visszakapcsolás egyetlen sor
-> (`leadgen/engines.py` → `ops_pain` → `enabled=True`), és addig sem vész el
-> semmi: a begyűjtött cégek a „polcon" (`hold`) várnak.
->
-> Amíg ki van kapcsolva, a napi lánc **nem költ rá**: se hirdetés-letöltés,
-> se domain-feloldás, se AI-hívás. A már megkeresett cégek viszont megkapják
-> a follow-upjukat.
->
-> **2026-09-16: a célzás szigorodott**, hogy visszakapcsoláskor már a jó
-> cégeket hozza. Nem keresünk meg állami intézményt (egyetem, önkormányzat) és
-> olyan szakmát, ahol külső eszköz is kell a szoftver mellé (fuvarozás,
-> buszos személyszállítás, vagyonvédelmi távfelügyelet, mezőgazdasági gép).
-> A keresés mostantól irodai, adminisztratív állásokra megy, amiket kis cégek
-> hirdetnek.
+> **2026-09-21: szigorú KKV-kapuval újra aktív.** Csak három konkrét,
+> operatív keresés maradt: szerviz munkafelvevő, szervizkoordinátor és
+> rendelésfelvevő. A generikus adminisztrátor, recepciós, asszisztens és
+> ügyfélszolgálati keresések kikerültek. A beérkezett hirdetésből még a
+> domain-feloldás, crawl és AI előtt kiesik az állami szervezet, Zrt./Nyrt.,
+> holding/cégcsoport, bank/biztosító/SSC, külső eszközt igénylő szakma és az
+> a találat, amely nem jelez konkrét szerviz-, rendelés- vagy kivitelezési
+> folyamatot.
 
 
 **Mikor:** naponta vagy hetente, ha új leadeket akarsz ebből a forrásból.
@@ -944,8 +936,8 @@ Reggel 7:30-kor sorban lefut:
 
 | Lépés | Mit csinál |
 |---|---|
-| 1. gyűjtés | új cégek a Google Mapsről *(ez pénzbe kerül, napi 50 találat a keret)* |
-| 2. domain-feloldás | **a weboldal nélkül beragadt cégeknek megkeresi a domainjét** *(pénzbe kerül, napi 20 cég a keret)* |
+| 1. gyűjtés | új cégek a Google Mapsről *(ez pénzbe kerül, napi 100 találat a keret)* |
+| 2. domain-feloldás | **a weboldal nélkül beragadt cégeknek megkeresi a domainjét** *(pénzbe kerül, napi 40 cég a keret)* |
 | 3. feldolgozás | letölti és elolvassa a weboldalukat |
 | 4. minősítés | kulcsszó alapján eldönti: kész-e a lead, átnézésre vár-e, vagy versenytárs |
 | 5. fejlesztő-keresés | ki készítette az oldalt, él-e még |
@@ -1107,13 +1099,13 @@ feedback-import fájlonként.
 
 ---
 
-## 18. folyamat — Hasonló cégek keresése  *(KIKAPCSOLVA)*
+## 18. folyamat — Hasonló cégek keresése  *(AKTÍV)*
 
-> **⚠️ Ez a forrás 2026-09-14 óta nem fut**, az álláshirdetés-alapú
-> kampánnyal együtt és ugyanazért: ugyanabból a fájdalomból keres, tehát
-> ugyanolyan méretű cégeket talál. A 316 már begyűjtött lead a polcon marad,
-> a keresőkifejezések (magok) is megvannak. Visszakapcsolás:
-> `leadgen/engines.py` → `ops_lookalike` → `enabled=True`.
+> **2026-09-21 óta újra aktív, engedélyezőlistás iparági kapuval.** A régi
+> magokat nem töröljük, de fizetős Google-keresést csak helyi szolgáltató
+> vertikum (például autószerviz, kivitelező, vendéglátó, fogászat) indíthat.
+> Munkaerő-közvetítő, call center, tanácsadó, pénzügyi/biztosítási és gyártó
+> mag akkor sem fut, ha korábban aktívként került az adatbázisba.
 
 
 **Mikor:** magától fut, minden reggel. Neked most nincs vele dolgod.
@@ -1276,15 +1268,17 @@ lassabban, és néha tévedne. Itt nincs mit tippelni.
 ./leadgen.sh report --campaign seo_gap # hol tart a kampány
 ```
 
-A napi lánc naponta **10 keresést** futtat le. A 232 előre felvett keresés
-így nagyjából három hét alatt megy végig. A sorrend a `leadgen/engines.py`-ban
-van, és ez a sorrend a fontossági sorrend is:
+A napi lánc naponta **25 még nem futott keresést** indít. A 24 városra
+felépített 672 keresés így nagyjából négy hét alatt megy végig. A napi limit
+a friss keresések kiszűrése után érvényesül, ezért a lánc valóban továbbhalad
+a listában. A sorrend a `leadgen/engines.py`-ban van, és ez a fontossági
+sorrend is:
 
 1. a mostani 12 szakma (autószerviz, fogászat, ügyvédi iroda, könyvelő iroda,
    kertépítés, klímaszerelés, bútorasztalos, költöztetés, redőny, medence,
    takarítás, autósiskola),
 2. **bérlés és kölcsönzés** — szerszám- és gépkölcsönző, sátorbérlés,
-   rendezvénytechnika, buszbérlés, utánfutó, tárolóbérlés,
+   rendezvénytechnika, utánfutó, tárolóbérlés,
 3. **rendezvény és ellátás** — catering, rendezvényszervező, nyomda, varroda,
 4. **szakipari kivitelezők** — burkoló, tetőfedő, nyílászáró, kőműves, festő,
    kazánszerviz.

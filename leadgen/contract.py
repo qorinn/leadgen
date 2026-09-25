@@ -93,21 +93,10 @@ APPROVED_CAMPAIGNS = {
     # cimzettrol) es abban, hogy iparagi mondat nelkuli lead nem megy ki.
     "ops_lookalike",
     #
-    # ⚠️⚠️ A KET `ops_*` KAMPANY IDEIGLENESEN VAN MEG ITT -- 2026-09-14.
-    #
-    # Az engine-jeik KI VANNAK KAPCSOLVA (engines.py, felhasznaloi dontes:
-    # "tul nagy cegek"), es minden uj leadjuk `hold` allapotba kerult. Ami
-    # meg fut, az a MAR MEGKERESETT 50 ceg sorozata -- a kampany azert marad
-    # jovahagyva, hogy ok megkapjak a follow-upjukat.
-    #
-    # AZ UTOLSO COLD 2026-09-11-EN MENT KI, FU1_DELAY_DAYS=5, tehat az
-    # utolso follow-up 09-16-an esedekes. 09-17 UTAN ez a ket sor
-    # TOROLHETO -- addig a torlesuk csendben felbeszakitana 50 futo
-    # sorozatot. (TEENDOK.md 3.11)
-    #
-    # ⚠️ A TORLES UTAN a `templates.py` sablonjaikat NE vedd ki: a mar
-    # kikuldott levelek nyoma (`sent.csv` `template` mezoje) igy marad
-    # ertelmezheto, es a visszakapcsolas egyetlen sor.
+    # 2026-09-21: mindket ops engine ujra aktiv, szigoru korai KKV- es
+    # iparagi kapuval. Ezert mindket kampany jovahagyasa szandekosan marad.
+    # A follow-upok ettol fuggetlenul ki vannak kapcsolva; csak cold level
+    # exportalhato.
     #
     # ─── A WEBOLDAL-AUDIT HAROM KAMPANYA (elesitve 2026-09-15) ───────────
     #

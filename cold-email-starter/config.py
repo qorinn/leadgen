@@ -85,7 +85,8 @@ RAMP_STEP_DAYS = _int("RAMP_STEP_DAYS", 3)          # ennyi tiszta nap kell egy 
 
 SEND_WINDOW_START = _int("SEND_WINDOW_START", 8)    # ora, helyi ido
 SEND_WINDOW_END = _int("SEND_WINDOW_END", 17)
-SEND_ON_WEEKEND = os.environ.get("SEND_ON_WEEKEND", "false").lower() in ("1", "true", "yes")
+SEND_ON_SATURDAY = os.environ.get("SEND_ON_SATURDAY", "false").lower() in ("1", "true", "yes")
+SEND_ON_SUNDAY = os.environ.get("SEND_ON_SUNDAY", "true").lower() in ("1", "true", "yes")
 
 MIN_DELAY_SECS = _int("MIN_DELAY_SECS", 25)   # ket kuldes kozotti szunet
 MAX_DELAY_SECS = _int("MAX_DELAY_SECS", 90)

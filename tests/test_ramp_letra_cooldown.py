@@ -84,12 +84,12 @@ class TestRampBepotlas:
 
 
 class TestLetra:
-    """A 3. level 2026-09-10 ota nem megy ki (felhasznaloi dontes)."""
+    """2026-09-17 ota csak az elso cold level megy ki."""
 
-    def test_a_letra_KET_fokbol_all(self):
+    def test_a_letra_EGY_fokbol_all(self):
         import templates
 
-        assert [nev for nev, _, _ in templates.LADDER] == ["cold", "follow_up_1"]
+        assert [nev for nev, _, _ in templates.LADDER] == ["cold"]
 
     def test_a_harmadik_level_SZOVEGE_megmarad(self):
         """A visszakapcsolas igy egyetlen sor, es a mar KIKULDOTT harmadik
@@ -111,8 +111,8 @@ class TestLetra:
             "a build_plan meg mindig bedrotozva ismeri a fokokat"
 
     @pytest.mark.parametrize("fok,vart_kovetkezo", [
-        ("cold", "follow_up_1"),
-        ("follow_up_1", None),      # ez volt az utolso fok
+        ("cold", None),             # nincs aktiv follow-up
+        ("follow_up_1", None),      # regi adat
         ("follow_up_2", None),      # regi adat: mar eddig is "done"
     ])
     def test_a_kovetkezo_fok(self, fok, vart_kovetkezo):

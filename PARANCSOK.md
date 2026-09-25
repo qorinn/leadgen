@@ -293,25 +293,20 @@ LLM_QUALITY_MODEL=claude-haiku-4-5     # claude-*       → Anthropic
 > ([leadgen/contract.py](leadgen/contract.py)) a kapu — csak az ott felsorolt
 > kampányok exportálódnak.
 
-## Álláshirdetés-forrás — Profession.hu (9. szakasz)  *(KIKAPCSOLVA)*
+## Álláshirdetés-forrás — Profession.hu (9. szakasz)  *(AKTÍV, SZIGORÚ KKV-SZŰRÉSSEL)*
 
-> **A célcsoport 2026-09-16 óta szűkebb.** Állami intézmény és külső
-> eszközt igénylő szakma (fuvarozás, buszos személyszállítás, vagyonvédelmi
-> távfelügyelet, mezőgazdasági gép) már az ingestnél kiesik — a
-> domain-feloldás és az AI-hívás előtt, tehát nem kerül pénzbe. A nyers
-> hirdetés megmarad: ha a célcsoport változik, a `potlas` újra feldolgozza.
-
-> **⚠️ 2026-09-14 óta az `ops_pain` engine `enabled=False`.** Az alábbi
-> parancsok beszédes hibával megállnak, a napi lánc pedig kihagyja a
-> lépéseiket (`ingest-ops-pain`, `resolve-domains`, `score`, `check-ads`,
-> `pozicio-cimek`) — ezek fele fizetős volt. Visszakapcsolás:
-> `leadgen/engines.py` → `enabled=True`.
+> **2026-09-21 óta újra aktív.** Már csak a `szerviz munkafelvevő`,
+> `szervizkoordinátor` és `rendelésfelvevő` keresések futnak. A találat
+> beérkezése után a rendszer még a domain-feloldás, crawl és AI előtt kizárja
+> az állami, nagyvállalati, külső eszközt igénylő és nem konkrét operatív
+> szolgáltatási folyamatot jelző hirdetéseket. A Profession-lekérés maga
+> fizetős, mert annak eredményéből tudunk céget és iparágat szűrni.
 
 
 | Parancs | Mit csinál |
 |---|---|
 | `ingest ops-pain --dry` | megmutatja, mit keresne — **nem költ** |
-| `ingest ops-pain --max-results 50` | hirdetések letöltése (költségfék) |
+| `ingest ops-pain --max-results 60` | hirdetések letöltése (a napi lánc költségféke) |
 | `ingest ops-pain --location Budapest` | csak erre a településre |
 | `resolve-domains --limit 20` | **FIZETŐS**: a beragadt cégek domainje Maps-ből |
 | `resolve-domains --dry` | megmutatja, kiket kérdezne le |
@@ -732,9 +727,9 @@ számolja (a Workspace napi limitje ~2000 külső címzett, tehát pár teszt-le
 érdektelen).
 
 **A `report` megmondja, hány napra elég a sor.** Ha ez 5 nap fölé megy,
-adagolj (`export --limit 20`): a follow-up **mindig veri** a friss cold-ot
-ugyanabban a napi keretben, tehát egy nagy export nem gyorsítja a kiküldést,
-csak várakozó sort épít. A napi keret a kézbesítési jelekből emelkedik
+adagolj (`export --limit 20`): egy nagy export nem gyorsítja a kiküldést,
+csak várakozó sort épít. A follow-upok 2026-09-17-től ki vannak kapcsolva.
+A napi keret a kézbesítési jelekből emelkedik
 (`deliverability.py`), nem a leadek számától.
 
 **A leiratkozó link csak akkor jelenik meg a levélben, ha az `UNSUB_BASE_URL`

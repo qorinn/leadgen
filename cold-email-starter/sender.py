@@ -11,8 +11,10 @@ kapcsoloval lehet. Ez szandekos: a veletlen kikuldes visszafordithatatlan.
 A sorrend, amit betart:
   1. Guards (valasz / leiratkozas / bounce) - ha ez hibara fut, MEGALL.
   2. Idoablak es napi keret ellenorzese.
-  3. Follow-upok eloszor (a mar elkezdett beszelgetes tobbet er, mint egy uj).
-  4. A maradek keretbol friss cold.
+  3. Friss cold levelek a napi keretig.
+
+A follow-upok 2026-09-17-tol ki vannak kapcsolva. A tervezes tovabbra is a
+`templates.LADDER`-t olvassa, amelynek egyetlen aktiv foka a `cold`.
 """
 from __future__ import annotations
 

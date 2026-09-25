@@ -51,6 +51,7 @@ elszallt -- pont akkor van a legnagyobb szukseg ra.
 from __future__ import annotations
 
 import datetime
+import math
 import os
 import plistlib
 import re
@@ -149,19 +150,38 @@ def _bekapcsolt(engine_kulcs: str) -> bool:
     minden reggel tovabb futottak volna, es olyan leadekert fizetnenk, amiket
     nem hasznalunk. Nem hibakent latszana, hanem sehogy: a lanc zolden fut.
 
-    Felhasznaloi dontes (2026-09-14): az `ops_pain` es az `ops_lookalike`
-    kikapcsolva -- tul nagy cegeket hoztak. Az `enabled=False` innentol a
-    napi lancbol is kiveszi a hozzajuk tartozo lepeseket.
+    Az `ops_pain` es az `ops_lookalike` 2026-09-21 ota ujra aktiv, szigoru
+    korai KKV-szurokkel. Az `enabled=False` tovabbra is a napi lancbol is
+    kiveszi egy engine hozza tartozo lepeseit.
 
     ⚠️ AMIT EZ NEM ALLIT LE: a mar FUTO sorozatokat. Azokat a
-    `contract.APPROVED_CAMPAIGNS` es az `export` viszi tovabb, hogy aki mar
-    kapott elso levelet, megkapja a follow-upjat is. A ketto szandekosan
+    `contract.APPROVED_CAMPAIGNS` es az `export` kezeli. A ketto szandekosan
     kulon kapcsolo (CLAUDE.md: "az `enabled` NEM a kuldes kapuja").
     """
     if not engine_kulcs:
         return True                     # kozos lepes: mindig fut
     engine = engines.ALL_ENGINES.get(engine_kulcs)
     return bool(engine and engine.enabled)
+
+
+def _napi_scrape_keretek() -> dict[str, int]:
+    """A kuldo aktualis rampjehez igazodó, biztonsagos napi felső korlatok.
+
+    A scraper nem tudja megjosolni, melyik talalat esik ki domain, kapcsolat
+    vagy relevancia miatt. Ezert nem pontosan a napi kuldesi keretet, hanem
+    annak kis tartalekkal novelt erteket kerjuk be minden fo forrasbol.
+    Mindegyik csak FELSO KORLAT: a dedup miatt korabban megvett keresest nem
+    futtatunk ujra, es ha nincs uj jelolt, nincs plusz koltseg.
+    """
+    cel = config.daily_lead_target()
+    return {
+        "maps": max(100, cel),
+        "ops_pain": max(60, math.ceil(cel / 2)),
+        # A SERP-nel ez keresesi darabszam, nem talalati darabszam. Egy
+        # keres kulon actor-keret, ezert sokkal kisebb szam is boven eleg.
+        "webaudit_kereses": max(25, math.ceil(cel / 5)),
+        "domain_feloldas": max(40, math.ceil(cel / 2)),
+    }
 
 
 def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
@@ -175,6 +195,7 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
     forrastol es kampanytol fuggetlenek.
     """
     out: list[Lepes] = []
+    scrape_keret = _napi_scrape_keretek()
 
     if not skip_ingest:
         # FIZETOS LEPES. A `--max-results` a koltsegfek: egy elszabadult
@@ -182,8 +203,8 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # actortol fugg (`.env` -> MAPS_ACTOR) -- az aktualis szamot a
         # `pricing.APIFY_MAPS_ARAK` tartja, ide szandekosan nem masoljuk be.
         out.append(Lepes(
-            "ingest", ["ingest", "maps", "--max-results", "50"],
-            "uj cegek a Google Mapsrol (FIZETOS, keret: 50 talalat)"))
+            "ingest", ["ingest", "maps", "--max-results", str(scrape_keret["maps"])],
+            f"uj cegek a Google Mapsrol (FIZETOS, keret: {scrape_keret['maps']} talalat)"))
 
         # FIZETOS LEPES: Profession.hu allashirdetesek (`ops_pain` engine).
         #
@@ -200,8 +221,9 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # A `--refresh-days 1` alapertelmezes miatt ugyanaz a kereses naponta
         # legfeljebb egyszer fut.
         out.append(Lepes(
-            "ingest-ops-pain", ["ingest", "ops-pain", "--max-results", "30"],
-            "uj allashirdetesek a Profession.hu-rol (FIZETOS, keret: 30)"))
+            "ingest-ops-pain", ["ingest", "ops-pain", "--max-results",
+                                str(scrape_keret["ops_pain"])],
+            f"uj allashirdetesek a Profession.hu-rol (FIZETOS, keret: {scrape_keret['ops_pain']})"))
 
         # FIZETOS LEPES: Google-kereses kisvallalkozasokra (`web_audit`).
         #
@@ -217,11 +239,14 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # hatott. Nem dobott hibat, es a naplobol sem latszott.
         #
         # A `--limit-searches` viszont a kifejezes-listat vagja le MEG a
-        # hivas elott, tehat kotegelt futasnal is valodi fek: 10 kereses
-        # ~$0.05. A lista eleje fut eloszor (`engines.WEB_AUDIT_SEARCHES`).
+        # hivas elott, tehat kotegelt futasnal is valodi fek. A limitet a
+        # mar lefutott keresek kiszurese UTAN alkalmazzuk, igy a napi lanc
+        # tenyleg tovabblep a listaban, nem mindig az elso elemeket nezi.
         out.append(Lepes(
-            "ingest-webaudit", ["ingest", "webaudit", "--limit-searches", "10"],
-            "kisvallalkozasok Google-keresessel (FIZETOS, keret: 10 kereses)"))
+            "ingest-webaudit", ["ingest", "webaudit", "--limit-searches",
+                                 str(scrape_keret["webaudit_kereses"])],
+            "kisvallalkozasok Google-keresessel "
+            f"(FIZETOS, keret: {scrape_keret['webaudit_kereses']} uj kereses)"))
 
     out += [
         # INGYENES, es KOZVETLENUL az `ingest` UTAN a helye.
@@ -258,19 +283,16 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # szandekos: igy a ma behozott cegek MEG MA atmennek az enrichen,
         # nem varnak egy napot a kovetkezo lancra.
         #
-        # A `--max-results 40` a koltsegfek ES az utemezes: keresesenkent 20
-        # talalat jon, tehat ez naponta ket keresest jelent. A tobbi var; a
-        # `hatralevo` szam mutatja, mennyi.
-        #
-        # ⚠️ A CEGEK NEM KAPNAK LEVELET: az `ops_lookalike` kampany nincs a
-        # contract.APPROVED_CAMPAIGNS-ben. Ez a lepes GYUJT, nem kuld.
+        # Az osszes tenylegesen UJ mag keresese lefut. A regi, tul tag magokat
+        # a lookalike engedelyezo listaja mar a hivas elott kiveszi, a mar
+        # megvasarolt kereseket pedig a source_runs/apify_runs dedup fogja meg.
         Lepes("ingest-lookalike",
               ["ingest", "lookalike", "--max-results", "0"],
               "hasonlo cegek Google-keresessel (FIZETOS, MINDEN uj kereses)"),
         Lepes("potlas-lookalike",
               ["ingest", "potlas", "--engine", "ops_lookalike"],
               "ugyanaz a keresesi talalatokra (INGYENES)"),
-        # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.10/nap.
+        # FIZETOS LEPES (~$0.005/ceg), a `--limit` a koltsegfek: max ~$0.20/nap.
         #
         # MIERT AZ ENRICH ELOTT: a feloldott ceg `new` allapotba kerul, amit az
         # `enrich` dolgoz fel. Ha ez a lepes az enrich UTAN futna, a frissen
@@ -280,8 +302,10 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # NEM `kotelezo`: egy Apify-kimaradas ne allitsa meg a lancot. Ha nincs
         # feloldasra varo ceg, a parancs EGYETLEN Apify-hivas nelkul ter vissza,
         # tehat nem kerul penzbe egy ures nap sem.
-        Lepes("resolve-domains", ["resolve-domains", "--limit", "20"],
-              "domain nelkul beragadt cegek feloldasa (FIZETOS, keret: 20 ceg)"),
+        Lepes("resolve-domains", ["resolve-domains", "--limit",
+                                   str(scrape_keret["domain_feloldas"])],
+              "domain nelkul beragadt cegek feloldasa "
+              f"(FIZETOS, keret: {scrape_keret['domain_feloldas']} ceg)"),
         # ⚠️ NINCS KORLAT (felhasznaloi dontes, 2026-09-11). Az enrichben
         # NINCS AI-hivas -- sima HTTP-letoltes es HTML-parszolas --, tehat a
         # korlat csak a lanc futasidejet hatarolta. Cserebe a leadek
@@ -293,10 +317,9 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # A `qualify` a `pipeline.run_qualify`-t hivja: kulcsszo-alapu,
         # AI-hivas nelkuli dontes `enriched` -> `ready`/`review`/`scored`/
         # `suppressed` kozott, az `--engine` sajat kulcsszavai szerint. A
-        # `--engine` alapertelmezese (`agency_partner`) egyezik az EGYETLEN
-        # ma aktiv engine-nel (`engines.ALL_ENGINES`), ezert nem kell itt
-        # kulon megadni -- ha valaha tobb aktiv engine lenne, ezt a lepest
-        # boviteni kell.
+        # `--engine` alapertelmezese (`agency_partner`) annak az engine-nek
+        # felel meg, amely a kozos qualifier-lepest hasznalja. Az ops_pain
+        # es az ops_lookalike sajat, kulon lepest kap lejjebb.
         #
         # KORABBAN EZ HIANYZOTT A LANCBOL: az `enrich` utan a cegek
         # `enriched` allapotban vartak, es semmi nem vitte oket tovabb
@@ -304,8 +327,8 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # `qualify`-t. Az ops_pain engine-t ez nem erinti: az a `score`
         # lepesen (AI-utvonal) keresztul mar most is automatikusan kapja
         # meg a sajat `ready`/`scored` dontesét.
-        Lepes("qualify", ["qualify", "--limit", "50"],
-              "minosites (`enriched` -> `ready`/`review`/`scored`)"),
+        Lepes("qualify", ["qualify", "--limit", "0"],
+              "minosites (`enriched` -> `ready`/`review`/`scored`, MIND)"),
         # ⚠️ A `qualify` KAMPANYRA SZUR (`where c.campaign = %s`), es az
         # `--engine` alapertelmezese az `agency_partner`. Egy uj engine
         # cegei ezert CSAK akkor minosulnek, ha van sajat lepesuk -- e
@@ -315,8 +338,8 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # Az `ops_pain` cegei nem itt minosulnek, hanem a `score` lepesben
         # (AI + evidence grounding), mert ott a hirdetes szovege a bizonyitek.
         Lepes("qualify-lookalike",
-              ["qualify", "--engine", "ops_lookalike", "--limit", "50"],
-              "a hasonlo cegek minositese (`enriched` -> `ready`/`review`)"),
+              ["qualify", "--engine", "ops_lookalike", "--limit", "0"],
+              "a hasonlo cegek minositese (`enriched` -> `ready`/`review`, MIND)"),
         # A `web_audit` cegek besorolasa. ⚠️ NEM a `qualify` vegzi (az egy
         # kampanyra szur, ez harom kozott oszt) -- lasd
         # `EngineDef.sajat_minosites` es `webaudit.py`.
@@ -335,11 +358,11 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # ("Tisztelt {nev}!"), es a sorba allitaskor mar ezt visszuk at a
         # `leads.csv`-be. Ha kesobb futna, egy napig a nyers oldalcim menne
         # ki megszolitaskent.
-        Lepes("cegnevek", ["cegnevek", "--limit", "100"],
+        Lepes("cegnevek", ["cegnevek", "--limit", "300"],
               "a megszolitasba illesztheto cegnev (AI, olcso)"),
         Lepes("dead-dev", ["enrich", "dead-dev", "--limit", "50"],
               "8.2: ki keszitette a weboldalt, es el-e meg"),
-        Lepes("score", ["score", "--limit", "50"],
+        Lepes("score", ["score", "--limit", "100"],
               "AI-minosites + evidence grounding"),
         # A SORREND KOTOTT: a `score` termeli a fajdalmakat
         # (`opportunity_angles.pain`), ez a lepes pedig azokbol szarmaztat
@@ -353,7 +376,7 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # Olcso (~$0.0005/fajdalom), es csak az UJ fajdalmakra fut: a mar
         # meglevo magokat nem szamolja ujra (az `--ujraszamol` kimondott
         # dontes, mert az elmozdulo kifejezesek ujrafizetest okoznanak).
-        Lepes("lookalike-seeds", ["lookalike", "seeds", "--limit", "20"],
+        Lepes("lookalike-seeds", ["lookalike", "seeds", "--limit", "50"],
               "uj keresokifejezesek a mai fajdalmakbol (AI, olcso)"),
         # ⚠️ A MAG-KESZITES UTAN, ES CSAK A HIANYZOKRA. A nyitomondat SZO
         # SZERINT a level elso bekezdese lesz, kotott szerkezetben ("Több
@@ -366,7 +389,7 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # `source_runs` dedup a kifejezes SZOVEGERE kulcsol, tehat egy
         # elmozdult kifejezes uj keresesnek latszana, es ujra kifizetnenk
         # gyakorlatilag ugyanazokat a cegeket.
-        Lepes("lookalike-mondatok", ["lookalike", "mondatok", "--limit", "30"],
+        Lepes("lookalike-mondatok", ["lookalike", "mondatok", "--limit", "60"],
               "a hianyzo nyitomondatok potlasa (AI, olcso)"),
 
         # ─── AZNAPI MASODIK KOR (felhasznaloi keres, 2026-09-11) ──────────
@@ -446,7 +469,7 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # epp nem elerheto, az ne allitsa meg az egesz lancot -- a
         # `hirdetes_el()` ilyenkor "nem derult ki"-t ad, es a lead marad
         # `ready`. Egy halozati zavar nem bizonyitja, hogy a hirdetes megszunt.
-        Lepes("check-ads", ["check-ads", "--limit", "50"],
+        Lepes("check-ads", ["check-ads", "--limit", "100"],
               "elnek-e meg az ops_pain allashirdetesek (INGYENES)"),
         # A feedback KOTELEZO: enelkul az export ujra kikuldene annak, aki
         # tegnap nemet mondott. Az `export.run()` maga is kikenyszeriti, de
@@ -463,7 +486,7 @@ def lepesek(limit: int = 0, skip_ingest: bool = False) -> list[Lepes]:
         # tobb hirdetesben is elofordul. Merve az elso teljes futason
         # (2026-09-09): 72 hirdetes, 63 AI-hivas, 6 cache -- innentol napi
         # nehany uj cim.
-        Lepes("pozicio-cimek", ["pozicio-cimek", "--limit", "50"],
+        Lepes("pozicio-cimek", ["pozicio-cimek", "--limit", "100"],
               "a hirdetes-cimek levelbe illesztheto alakja (AI, olcso)"),
         Lepes("classify-replies", ["classify-replies", "--limit", "50"],
               "AI valasz-osztalyozas (a `feedback` altal behozott valaszokra)"),

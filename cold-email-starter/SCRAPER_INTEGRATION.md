@@ -154,8 +154,8 @@ nem egyenlő azzal, hogy "senki nem válaszolt".
 
 ## 5. Volumen-szabályozás (`limits.py`)
 
-- **Időablak**: `SEND_WINDOW_START`–`SEND_WINDOW_END` óra, hétvégén alapból
-  nem küld (`SEND_ON_WEEKEND`).
+- **Időablak**: `SEND_WINDOW_START`–`SEND_WINDOW_END` óra. Vasárnap alapból
+  küldhet, szombaton nem (`SEND_ON_SUNDAY`, `SEND_ON_SATURDAY`).
 - **Napi keret** postafiókonként, `ramp_state.json`-ban tárolva
   (`_load_state`/`_save_state`). Kezdő érték `DAILY_CAP_START`, felső
   határ `DAILY_CAP_CEILING`.

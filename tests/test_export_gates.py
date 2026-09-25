@@ -46,6 +46,12 @@ def _setup(monkeypatch, *, inflight=None, candidates=None):
     )
 
 
+def test_followup_nelkul_a_sent_sor_nem_kerul_vissza_a_leads_csv_be():
+    """A mar kikuldott lead lezart elozmeny, nem ujabb kuldemeny alapja."""
+    assert "where o.status = 'queued'" in export.SQL_INFLIGHT
+    assert "'sent'" not in export.SQL_INFLIGHT
+
+
 def test_ures_kampany_nem_esik_vissza_alap_sablonra(monkeypatch):
     _setup(monkeypatch, candidates=[_row("")])
     rows, stats, queued, _ = export.collect()

@@ -151,8 +151,8 @@ class DailyResponse(BaseModel):
     sender: SenderAllapot
     queued: int
     ready: int
-    # Mar KIMENT, de meg follow-upra var. A leads.csv sorai ennek es a
-    # `queued`-nek az OSSZEGE -- lasd report.daily_adat() magyarazatat.
+    # Kompatibilitasi mezo. A follow-upok 2026-09-17-tol ki vannak kapcsolva,
+    # ezert az erteke 0; a mar kikuldott sorok lezart elozmenyek.
     in_followup: int
     replied: int
     review: int

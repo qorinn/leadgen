@@ -20,8 +20,10 @@ import store
 
 def in_send_window(now: datetime.datetime | None = None) -> tuple[bool, str]:
     now = now or datetime.datetime.now()
-    if not config.SEND_ON_WEEKEND and now.weekday() >= 5:
-        return False, "hetvege"
+    if now.weekday() == 5 and not config.SEND_ON_SATURDAY:
+        return False, "szombat"
+    if now.weekday() == 6 and not config.SEND_ON_SUNDAY:
+        return False, "vasarnap"
     if not (config.SEND_WINDOW_START <= now.hour < config.SEND_WINDOW_END):
         return False, f"kuldesi ablakon kivul ({config.SEND_WINDOW_START}-{config.SEND_WINDOW_END})"
     return True, "ok"

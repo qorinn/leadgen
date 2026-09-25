@@ -7,11 +7,9 @@ KET NEZET, MERT KET KERDES VAN:
                      szerint, kapcsolatok, suppression, outreach. Ez a DB kepe.
 
   report --daily  -- "mi tortenik MA?"  A DB sorbanallo leadjei ES a kuldo
-                     napi kerete egy kepen. Ezt az INTEGRATION-PLAN.md
-                     "A 5. szakaszban" kockazata kerte: a follow-up mindig veri
-                     a friss cold-ot ugyanabban a keretben, tehat egy nagy
-                     export nem gyorsit, csak varakozo sort epit. Ha ez a
-                     szam latszik, adagolni lehet (`export --limit N`).
+                     napi kerete egy kepen. Egy nagy export nem gyorsitja a
+                     kikuldest, csak varakozo sort epit. Ha ez a szam latszik,
+                     adagolni lehet (`export --limit N`).
 
 MIERT SUBPROCESS A KULDO ALLAPOTA (`_sender_state`):
 A napi keret a kuldo tulajdona: a `data/ramp_state.json`-bol es a
@@ -401,13 +399,10 @@ def daily_adat(statuses: dict[str, int] | None = None) -> dict:
 
     sorban = statuses.get("queued", 0)
     keszen = statuses.get("ready", 0)
-    # A "sent" -- mar KIMENT, de meg follow-upra var -- SZANDEKOSAN kulon
-    # mezo, nem csak a `queued`-be olvasztva: a `leads.csv` a ketto OSSZEGET
-    # tartalmazza (a folyamatban levo szekvenciaknak kell a follow-up miatt),
-    # es korabban ez a szam sehol nem latszott -- csak a `leads.csv sorai`
-    # ES a `sorban all` kulonbsegebol lehetett volna kitalalni. Merve
-    # (2026-09-04): ez zavaro volt ("miert 30 a fajl, ha csak 10 van sorban").
-    kovetesben = statuses.get("sent", 0)
+    # A follow-upok 2026-09-17-tol ki vannak kapcsolva. Az API-mezot a
+    # kompatibilitas miatt megtartjuk, de nincs tobbe aktiv kovetesi sor.
+    # A korabbi `sent` cegek lezart tortenetek, nem varakozo kuldemenyek.
+    kovetesben = 0
     valaszolt = statuses.get("replied", 0)
     atnezendo = statuses.get("review", 0)
 
@@ -476,8 +471,7 @@ def daily(statuses: dict[str, int] | None = None) -> int:
         print(f"\n  a jelenlegi sor ~{napok:.1f} napra eleg (napi {st['cap']} keret mellett)")
         if napok > 5:
             print("  Adagolj: ./leadgen.sh export --limit 20")
-            print("  (a follow-up MINDIG veri a friss cold-ot ugyanabban a keretben,")
-            print("   tehat egy nagy export nem gyorsit, csak varakozo sort epit)")
+            print("  (egy nagy export nem gyorsit, csak varakozo sort epit)")
         elif napok < 1:
             print("  Fogy a sor. Uj cegek: ./leadgen.sh ingest maps --max-results 100")
 

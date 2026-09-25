@@ -56,7 +56,7 @@ python3 sender.py --dry      # utolsó ellenőrzés
 python3 sender.py --live     # ÉLES
 ```
 
-Küldési ablak: **hétköznap 8:00–17:00**. Hétvégén nem küld.
+Küldési ablak: **vasárnap–péntek 8:00–17:00**. Szombaton nem küld.
 
 ---
 
@@ -68,8 +68,9 @@ pattant vissza) így még **egyszer sem futott éles adaton**.
 
 ### 2.1 Guards éles teszt — a válasz-figyelés
 
-A `guards.py` olvassa a postaládát, és eldönti, ki válaszolt. Ez a védelem
-állítja le a follow-upokat. **Soha nem futott valódi válaszon.**
+A `guards.py` olvassa a postaládát, és eldönti, ki válaszolt. A follow-upok
+2026-09-17-től ki vannak kapcsolva, de ez a védelem továbbra is szükséges:
+a válaszolókat és leiratkozókat nem szabad újra megkeresni.
 
 ```bash
 cd cold-email-starter && python3 guards.py
@@ -442,14 +443,11 @@ készülő levelek másnap már a kiküldési sorban állnának.
 **Nem kell egyszerre mind a hármat élesíteni.** Amelyiket átírtad, azt vedd
 fel — a többi kampány cégei addig gyűlnek.
 
-### 3.12 ⏳ A három új kampány MÁSODIK levele — *5 napod van rá*
+### 3.12 ✅ A három új kampány második levele — kikapcsolva
 
-A kampányok 2026-09-15-én élesedtek, és az **első** leveleket te írtad át. A
-**második** levél (`seo_follow_up_1`, `modern_follow_up_1`,
-`funkciok_follow_up_1`) viszont még az én vázlatom, és az első cold után
-5 nappal automatikusan kimegy.
-
-Az első 81 levél 09-15-én ment ki, tehát **09-20-ig** át kell nézni őket.
+A kampányok 2026-09-15-én élesedtek. A follow-upok 2026-09-17-től teljesen
+ki vannak kapcsolva, ezért a második levelek nem mennek ki, és nem kell őket
+küldés előtt átnézni. A sablonok történeti/előnézeti célból megmaradtak.
 
 ```bash
 ./leadgen.sh preview --campaign web_funkciok --stage follow_up_1
@@ -457,28 +455,14 @@ Az első 81 levél 09-15-én ment ki, tehát **09-20-ig** át kell nézni őket.
 ./leadgen.sh preview --campaign seo_gap --stage follow_up_1
 ```
 
-Ha nem éred el, a létra rövidítésével nyersz időt: a `templates.LADDER`-ből
-kivéve a `follow_up_1` sort csak az első levél megy ki, a szekvencia lezárul.
+Az aktív `templates.LADDER` már csak a `cold` fokot tartalmazza.
 
-### 3.11 ⏳ 09-17 után: a két `ops_` kampány kivétele a jóváhagyottak közül
+### 3.11 ✅ A két `ops_` kampány újra aktív
 
-**Miért nem most:** az `ops_pain` és az `ops_lookalike` engine ki van
-kapcsolva (2026-09-14), új lead nem megy ki belőlük. A kampányuk viszont
-**szándékosan bent maradt** az `APPROVED_CAMPAIGNS`-ben, mert 50 cégnek már
-kiment az első levél, és a kivételük **azonnal elvágná a follow-upjaikat**.
-
-Az utolsó cold 2026-09-11-én ment ki, a follow-up 5 nappal később esedékes.
-**09-17 után** a két sor törölhető:
-
-```bash
-# leadgen/contract.py -> APPROVED_CAMPAIGNS: töröld az "ops_pain" és
-#                        az "ops_lookalike" sort (a magyarázó komment leír mindent)
-.venv/bin/pytest                  # a tesztsor rögzíti a jóváhagyott halmazt
-./leadgen.sh export --dry         # ellenőrzés: nem tűnt el futó sorozat
-```
-
-A sablonjaikat (`templates.py`) **ne** vedd ki: a már kiküldött levelek nyoma
-így marad értelmezhető, és a visszakapcsolás egyetlen sor.
+2026-09-21-től az `ops_pain` és az `ops_lookalike` ismét fut, szigorú korai
+KKV- és iparági engedélyezőlistával. Mindkettő szándékosan marad az
+`APPROVED_CAMPAIGNS` listában. A régi, szűrés előtti és még el nem küldött
+állomány `hold` karanténba került; az új leadek az új kapukon érkeznek.
 
 ## 🟢 4. Külső szolgáltatások — a következő fázisokhoz
 
@@ -737,17 +721,15 @@ kockázatot a sorrend csökkenti, nem a kód.
 
 **Feltétel, hogy ez automatizálható legyen:**
 
-- [ ] Az `ops_pain` engine be van kapcsolva (`leadgen/engines.py`,
-      `enabled=False` → `True`). **Most ki van kapcsolva**, ezért nem is
-      futhatna a láncban.
-- [ ] Az `ops_pain` kampány levélszövegét átírtad, és felvetted a
-      jóváhagyott kampányok közé (3.9 pont). Enélkül a leadek `ready`-be
-      kerülnek, de **nem exportálódnak** — csak gyűlnének.
+- [x] Az `ops_pain` engine be van kapcsolva (`leadgen/engines.py`,
+      `enabled=True`) és a napi láncban fut.
+- [x] Az `ops_pain` kampány levélszövege jóváhagyott, és szerepel az
+      `APPROVED_CAMPAIGNS` listában.
 - [ ] Kézzel lefuttattad párszor, és jók a találatok:
       ```bash
-      ./leadgen.sh ingest ops-pain --max-results 30
+      ./leadgen.sh ingest ops-pain --max-results 60
       ./leadgen.sh resolve-domains --dry     # előbb nézd meg, mit oldana fel
-      ./leadgen.sh resolve-domains --limit 20
+      ./leadgen.sh resolve-domains --limit 40
       ```
 
 **Mi az a `resolve-domains`? — röviden**

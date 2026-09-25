@@ -572,6 +572,23 @@ def _domaineket_felold(rekordok: list[gyujtes.NyersRekord], maps: bool,
         cegnev = (rekord.adat.get("companyName") or "").strip()
         if not cegnev:
             continue
+
+        # A legkorabbi adatalapu kapu: az Apify-hirdetest mar megkaptuk, de
+        # domainfeloldasra, crawlra es AI-ra meg egy fillert sem koltottunk.
+        # Korabban ugyanez csak `_ceghez_kapcsol`-ban futott, mikozben ez az
+        # elokeszito mar elotte kifizethette a Google/Maps feloldast.
+        indok = engines.ops_pain_nem_relevans(
+            cegnev,
+            rekord.adat.get("category") or "",
+            rekord.adat.get("title") or "",
+            rekord.adat.get("description") or "",
+            rekord.adat.get("responsibilities") or "",
+        )
+        if indok:
+            rekord.extra["nem_celcsoport"] = indok
+            if verbose:
+                print(f"    ⃠ {cegnev[:34]:<36} {indok[:55]}")
+            continue
         domain, honnan = _feloldas(rekord.adat, maps)
         rekord.extra["domain"] = domain
         rekord.extra["honnan"] = honnan
@@ -630,8 +647,13 @@ def _ceghez_kapcsol(cur, rekord: gyujtes.NyersRekord, resz: dict) -> None:
     # A nyers hirdetes MEGMARAD (`sources.raw_signal`): nem adatot dobunk el,
     # csak nem csinalunk belole leadet. Ha a celcsoport valaha valtozik, a
     # `potlas` ujra feldolgozza oket.
-    indok = engines.nem_celcsoport(
-        cegnev, rekord.adat.get("category") or "", rekord.adat.get("title") or "")
+    indok = rekord.extra.get("nem_celcsoport") or engines.ops_pain_nem_relevans(
+        cegnev,
+        rekord.adat.get("category") or "",
+        rekord.adat.get("title") or "",
+        rekord.adat.get("description") or "",
+        rekord.adat.get("responsibilities") or "",
+    )
     if indok:
         cur.execute(
             """

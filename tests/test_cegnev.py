@@ -234,6 +234,64 @@ class TestAdatbazis:
         assert "nev_nem_hasznalhato" in forras
         assert "else c.company_name end" in forras
 
+    def test_nev_varos_utkozesnel_nem_all_meg_es_nem_olvaszt_ossze(self,
+                                                                      monkeypatch):
+        """ELES ESET (2026-09-22): ket domain nelkuli Debrecen-rekordot
+        ugyanarra a tisztitott nevra vitt volna a modell. A DB jogosan tiltja
+        az egyedi kulcsot; a napi lancnak ettol meg folytatodnia kell.
+        """
+        hivasok = []
+        cimkek = []
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, sql, params=None):
+                hivasok.append((" ".join(sql.split()), params))
+
+            def fetchone(self):
+                return {"id": "mar-meglevo-ceg"}
+
+        class Conn:
+            def __init__(self):
+                self.cur = Cursor()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def cursor(self):
+                return self.cur
+
+        monkeypatch.setattr(cegnev.db, "connect", Conn)
+        monkeypatch.setattr(
+            cegnev.labels, "set_label",
+            lambda cur, company_id, label, details: cimkek.append(
+                (company_id, label, details)),
+        )
+        monkeypatch.setattr(
+            cegnev.labels, "clear_label",
+            lambda *args: pytest.fail("utkozesnel nem torlunk cimket"),
+        )
+
+        assert not cegnev._atvezet("jelolt-ceg", "OnlineAnalitkus: Google",
+                                    "OnlineAnalitkus")
+        assert cimkek == [("jelolt-ceg", cegnev.CIMKE_NEV_UTKOZES, {
+            "cel_company_id": "mar-meglevo-ceg",
+            "javasolt_nev": "OnlineAnalitkus",
+            "nyers_nev": "OnlineAnalitkus: Google",
+        })]
+        assert any("set name_raw = coalesce(name_raw, company_name)" in sql
+                   for sql, _ in hivasok)
+        assert not any("set name_raw = coalesce(name_raw, company_name),"
+                       " company_name" in sql for sql, _ in hivasok)
+
 
 class TestKarakterkodolas:
     """⚠️ A HIBA A LETOLTESNEL KELETKEZIK, ES VEGIGMEGY A RENDSZEREN."""

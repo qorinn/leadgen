@@ -12,6 +12,8 @@ lehetove, hogy egy futast ideiglenesen felulvezerelj:
 from __future__ import annotations
 
 import os
+import json
+import math
 from pathlib import Path
 
 # A repo gyokere (a leadgen/ csomag szuloje).
@@ -52,6 +54,17 @@ DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 # Innen olvassuk a feedbacket, ide irjuk a leads.csv-t (2-3. szakasz).
 SENDER_DIR = _path("SENDER_DIR", BASE / "cold-email-starter")
 SENDER_DATA = SENDER_DIR / "data"
+
+# A gyujtesnek nem eleg a tegnapi fix limitet neznie: a kuldo rampje napról
+# napra emeli a tenyleges keretet. Ennyivel nagyobb feldolgozott lead-poolt
+# celzunk, hogy a helyi email/domain/relevancia kapuk utan is legyen mibol
+# kuldeni. Az 1.15 azt jelenti, hogy 170-es kuldesi keretnel 196-os napi
+# utantoltesi cel keszul.
+try:
+    SCRAPE_LEAD_BUFFER_RATIO = max(1.0, float(os.environ.get(
+        "SCRAPE_LEAD_BUFFER_RATIO", "1.15")))
+except ValueError:
+    SCRAPE_LEAD_BUFFER_RATIO = 1.15
 
 # ─── Riasztasok (12. szakasz) ──────────────────────────────────────────────
 # A riasztasok naploja a KULDO data/ konyvtaraban van, nem a scrapereben:
@@ -102,6 +115,36 @@ def sender_smtp_accounts() -> list[dict]:
         user, password = chunk.split(":", 1)
         out.append({"user": user.strip(), "password": password.strip()})
     return out
+
+
+def sender_daily_cap() -> int:
+    """A kuldo MAI teljes napi kerete, titkok betoltese nelkul.
+
+    A kuldo sajat `limits.daily_cap()` fuggvenye ugyanezt a ramp-allapotot es
+    postafiokszamot hasznalja. Itt csak olvassuk ezeket, hogy a napi gyujtes
+    a valodi kapacitashoz igazodjon; SMTP-jelszo nem kerul a folyamat
+    kornyezetebe.
+    """
+    sender_env = _sender_env()
+    try:
+        kezdo = int(sender_env.get("DAILY_CAP_START", "20"))
+    except ValueError:
+        kezdo = 20
+
+    cap = kezdo
+    state_path = SENDER_DATA / "ramp_state.json"
+    if state_path.exists():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            cap = int(state.get("cap", kezdo))
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            pass
+    return max(1, cap) * max(1, len(sender_smtp_accounts()))
+
+
+def daily_lead_target() -> int:
+    """Kuldheto leadek napi celmennyisege a kuldesi keret felett."""
+    return math.ceil(sender_daily_cap() * SCRAPE_LEAD_BUFFER_RATIO)
 
 
 SENDER_SMTP_HOST = _sender_env().get("SMTP_HOST", "")
