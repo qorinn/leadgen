@@ -1,0 +1,9 @@
+A .env visszaállítása
+
+A repó gyökeréből futtasd:
+
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in .env.enc -out .env
+
+Az OpenSSL kérésére add meg a mentés PIN-kódját.
+A parancs felülírja a meglévő .env fájlt, ezért előtte készíts róla
+másolatot, ha meg szeretnéd őrizni.
