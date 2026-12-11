@@ -1,7 +1,5 @@
 # ─── Titkok ────────────────────────────────────────────────────────────────
 # A scraper sajat .env-je. (A kuldoe: cold-email-starter/.gitignore vedi.)
-.env
-.env.local
 *.key
 
 # ─── Python ────────────────────────────────────────────────────────────────
@@ -17,6 +15,7 @@ __pycache__/
 #
 # /cache/ : letoltott nyers HTML, az evidence grounding utolagos ellenorzesehez
 /cache/
+
 # /data/  : a scraper sajat kimeneti fajljai, ha lesznek
 /data/
 # a scrapelt seed-listak nyers formaban
@@ -30,8 +29,6 @@ __pycache__/
 .DS_Store
 
 # minden környezeti konfiguráció, a dokumentált példa kivételével
-.env.*
-!.env.example
 
 # kulcsok és tanúsítványok
 *.pem
@@ -39,3 +36,4 @@ __pycache__/
 *.pfx
 *.crt
 *.cert
+/.env
